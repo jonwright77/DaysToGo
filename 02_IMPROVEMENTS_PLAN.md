@@ -1766,3 +1766,140 @@ These enhancements refine the Wikipedia "On This Day" feature to provide more re
    - **Files Modified**:
      - `DaysToGo/ReminderDetailView.swift` (reorganized future reminder layout)
      - `01_CURRENT_STATE.md` (recent changes documentation)
+
+---
+
+## Completed (Phase 15a) — Local Notifications & Recurring Reminders
+
+Both high-priority Functionality items from Phase 15 were implemented together as they share model changes.
+
+1. **Local Notifications**
+   - **Status**: ✅ Completed
+   - **Priority**: High
+   - **Summary**: Users can now opt-in to push notifications for each reminder. A toggle in the reminder form enables notifications, and a set of checkboxes lets users select one or more lead times: day of event, 1 day before, 3 days before, or 7 days before. Notifications are scheduled at 09:00 on the chosen trigger dates, cancelled on reminder delete, and rescheduled on edit.
+   - **Implementation Details**:
+     - **Model changes** (`DaysToGoKit/Reminder.swift`):
+       - Added `notificationsEnabled: Bool` (default `false`)
+       - Added `notifyDaysBefore: [Int]` (default `[]`)
+       - Both fields round-trip through JSON (Codable) and CloudKit (`NSNumber` / `[NSNumber]`)
+     - **NotificationService** (`DaysToGo/Services/NotificationService.swift`):
+       - Static `schedule(for:)` cancels existing notifications then re-schedules at 09:00 on each chosen trigger date; skips dates already in the past
+       - Static `cancel(for:)` removes all pending notifications across all four possible lead times
+       - Falls back to "day of event" if notifications are enabled but `notifyDaysBefore` is empty
+       - `availableLeadTimes` constant shared between service and form UI
+     - **ReminderFormView** (`ReminderFormView.swift`):
+       - New "Notifications" `Section` with a `Toggle` and, when enabled, four `Button` rows acting as checkboxes (filled/empty circle icons) for day-of, 1 day, 3 days, 7 days
+       - New bindings: `notificationsEnabled`, `notifyDaysBefore`, `repeatsAnnually`
+     - **AddReminderView / EditReminderView**:
+       - `AddReminderView` defaults `notifyDaysBefore` to `[0]` (day of event) so the first selection is pre-ticked when notifications are enabled
+       - `EditReminderView` reads existing values from the reminder and preserves them
+     - **ReminderStore** (`ReminderStore.swift`):
+       - `addReminder`: calls `NotificationService.schedule(for:)` after appending
+       - `updateReminder`: cancels then reschedules
+       - `deleteReminder`: cancels before removing
+   - **Files Modified/Created**:
+     - **New**: `DaysToGo/Services/NotificationService.swift`
+     - **Modified**: `DaysToGoKit/Reminder.swift`, `DaysToGo/ReminderFormView.swift`, `DaysToGo/AddReminderView.swift`, `DaysToGo/EditReminderView.swift`, `DaysToGo/ReminderStore.swift`
+
+2. **Recurring Reminders (Annual Repeat)**
+   - **Status**: ✅ Completed
+   - **Priority**: High
+   - **Summary**: Reminders marked "Repeat annually" automatically roll over when they pass. After each CloudKit sync, `ReminderStore` checks for annually-repeating reminders with `daysRemaining < 0` and creates a copy dated exactly one year later, provided no future reminder with the same title already exists. The new reminder inherits all settings (colour, description, notifications) and is synced to CloudKit.
+   - **Implementation Details**:
+     - **Model changes** (`DaysToGoKit/Reminder.swift`):
+       - Added `repeatsAnnually: Bool` (default `false`)
+       - Persisted in JSON and CloudKit alongside the notification fields
+     - **ReminderFormView**: new "Repeat" `Section` with a single `Toggle` ("Repeat annually")
+     - **ReminderStore** (`ReminderStore.swift`):
+       - `handleRecurringReminders()` private method iterates past repeating reminders, calculates `nextDate = date + 1 year`, checks for an existing reminder with the same title on the same day, and calls `addReminder` (which also schedules notifications for the new instance)
+       - Called from `fetchReminders()` immediately after `mergeReminders()`
+     - **Duplicate prevention**: checks `reminders.contains { sameDay && sameTitle }` before creating; safe against multiple devices because both sides perform the same idempotent check
+   - **Files Modified**:
+     - **Modified**: `DaysToGoKit/Reminder.swift`, `DaysToGo/ReminderFormView.swift`, `DaysToGo/AddReminderView.swift`, `DaysToGo/EditReminderView.swift`, `DaysToGo/ReminderStore.swift`
+
+---
+
+## Phase 15 Remaining — Future Improvements
+
+The following items from the May 2026 review session are not yet started. They are grouped by category and prioritised within each group.
+
+---
+
+### Functionality
+
+3. **Configurable Widget (Pin a Specific Reminder)**
+   - **Priority**: Medium
+   - **Rationale**: The widget always shows the next chronological reminder. Users often want to pin a specific countdown (e.g., a holiday, a wedding) regardless of whether it is the soonest upcoming event.
+   - **Proposed Scope**:
+     - Migrate the widget from `StaticConfiguration` to `AppIntentConfiguration`
+     - Create a `SelectReminderIntent` App Intent that lets the user pick a reminder from a list
+     - Widget falls back to next upcoming reminder if no selection is made
+   - **Files to change**: `DaysToGoWidget/DaysToGoWidget.swift`, new `DaysToGoWidget/SelectReminderIntent.swift`
+
+4. **Siri & Shortcuts Integration (App Intents)**
+   - **Priority**: Medium
+   - **Rationale**: Exposing a "How many days until X?" App Intent makes the app feel deeply integrated into iOS — usable via Siri, Spotlight, and the Shortcuts app — without requiring the user to open the app.
+   - **Proposed Scope**:
+     - Create an `AppIntent` conforming type `DaysUntilReminderIntent` with a reminder parameter
+     - Return a natural language response ("Your holiday is in 14 days")
+     - Donate relevant intents after each app launch for Siri proactive suggestions
+   - **Files to change**: New `DaysToGo/Intents/DaysUntilReminderIntent.swift`
+
+5. **Search & Filter**
+   - **Priority**: Low
+   - **Rationale**: As the number of reminders grows (especially in History), finding a specific one becomes difficult. A search bar or colour-filter chip row would solve this.
+   - **Proposed Scope**:
+     - Add a `searchText: String` published property to `ReminderListViewModel`; filter `displayedReminders` by title when non-empty
+     - Use SwiftUI's `.searchable` modifier on the `List` in `ReminderListView`
+     - Optionally add colour filter chips below the segmented control
+   - **Files to change**: `ReminderListViewModel.swift`, `ReminderListView.swift`
+
+---
+
+### Design & Aesthetics
+
+6. **Widget "Days" Label**
+   - **Priority**: High — quick win
+   - **Rationale**: The widget shows a large number (e.g., `"5"`) with no unit. A user glancing at it cold cannot tell what it represents. A small `"days to go"` label beneath the count makes it self-explanatory.
+   - **Proposed Scope**:
+     - In `DaysToGoWidgetEntryView`, add a `Text("days to go")` label below the large number, styled in a smaller font. Omit the label when `daysRemaining == 0` (already shows `"Today"`).
+   - **Files to change**: `DaysToGoWidget/DaysToGoWidget.swift`
+
+7. **Featured "Next Up" Hero Card**
+   - **Priority**: Medium
+   - **Rationale**: The flat uniform tile list gives equal visual weight to a reminder 180 days away and one happening tomorrow. Promoting the nearest upcoming reminder to a larger hero card at the top of the list creates a clear visual hierarchy and immediately answers "what's coming up soonest?"
+   - **Proposed Scope**:
+     - Extract the first item of `futureReminders` as a hero card with larger title font, prominent day count, and a slightly different layout
+     - Render remaining reminders in the existing tile style below
+     - Only show the hero card when there is at least one future reminder
+   - **Files to change**: `ReminderListView.swift`, possibly a new `HeroReminderCard.swift` component
+
+8. **Edit & Delete Buttons in Toolbar (Detail View)**
+   - **Priority**: Medium — quick win
+   - **Rationale**: The Edit and Delete buttons sit at the bottom of a scrollable `ScrollView` in `ReminderDetailView`. On reminders with lots of data (photos, history, map) users must scroll all the way down to find them. Moving them to the navigation toolbar follows iOS conventions and makes them always reachable.
+   - **Proposed Scope**:
+     - Move the `Button("Edit")` to `.navigationBarTrailing` in the toolbar
+     - Move the `Button("Delete")` to a destructive `Menu` or a `.navigationBarLeading` toolbar item with a confirmation dialog, replacing the current bottom-of-scroll placement
+   - **Files to change**: `ReminderDetailView.swift`
+
+9. **Personalised Greeting as Navigation Title**
+   - **Priority**: Low
+   - **Rationale**: The user's first name is stored in their profile but unused on the main list screen. A dynamic greeting like `"Good morning, Jon"` in the navigation bar adds warmth without cluttering the UI. The user profile already provides `greeting` and `firstName` properties.
+   - **Proposed Scope**:
+     - Set the `.navigationTitle` on `ReminderListView` to a time-of-day greeting using `profileStore.profile.firstName`
+     - Fall back to `"Days To Go"` if the profile has no first name set
+   - **Files to change**: `ReminderListView.swift`
+
+10. **"Today" Celebration Animation**
+    - **Priority**: Low
+    - **Rationale**: When `daysRemaining == 0` the tile already shows `"Today"` in a yellow border, but the moment a user has been counting down to deserves more recognition. A brief pulse or confetti burst on the list view (triggered once per day) would make the app feel alive.
+    - **Proposed Scope**:
+        - Use a `matchedGeometryEffect` pulse or a `ConfettiView` (Swift package or custom particle system) triggered when the list first appears with at least one `daysRemaining == 0` reminder
+        - Gate the animation so it only fires once per calendar day (store last-shown date in `UserDefaults`)
+    - **Files to change**: `ReminderListView.swift`, possibly a new `ConfettiView.swift` component
+
+11. **Countdown Progress Ring on Tiles**
+    - **Priority**: Low
+    - **Rationale**: A thin circular arc overlaid on a tile corner could show how far through the total countdown period the user is, giving instant visual context beyond the raw number. Requires knowing a "start date" for the reminder.
+    - **Notes**: This feature depends on adding a `createdAt` or user-specified `startDate` to the `Reminder` model, which is a data model change. Worth revisiting once recurring reminders are implemented.
+    - **Files to change**: `DaysToGoKit/Reminder.swift`, `ReminderTile.swift`

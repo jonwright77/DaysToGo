@@ -2,9 +2,6 @@
 //  EditReminderView.swift
 //  DaysToGo
 //
-//  Created by Jon Wright on 23/07/2025.
-//
-
 
 import SwiftUI
 import DaysToGoKit
@@ -17,6 +14,9 @@ struct EditReminderView: View {
     @State private var updatedDate: Date
     @State private var updatedDescription: String
     @State private var updatedSelectedColor: PastelColor
+    @State private var updatedNotificationsEnabled: Bool
+    @State private var updatedNotifyDaysBefore: [Int]
+    @State private var updatedRepeatsAnnually: Bool
 
     var onSave: (Reminder) -> Void
 
@@ -26,6 +26,9 @@ struct EditReminderView: View {
         self._updatedDate = State(initialValue: reminder.wrappedValue.date)
         self._updatedDescription = State(initialValue: reminder.wrappedValue.description ?? "")
         self._updatedSelectedColor = State(initialValue: PastelColor(rawValue: reminder.wrappedValue.backgroundColor ?? "Pastel Gray") ?? .pastelGray)
+        self._updatedNotificationsEnabled = State(initialValue: reminder.wrappedValue.notificationsEnabled)
+        self._updatedNotifyDaysBefore = State(initialValue: reminder.wrappedValue.notifyDaysBefore.isEmpty ? [0] : reminder.wrappedValue.notifyDaysBefore)
+        self._updatedRepeatsAnnually = State(initialValue: reminder.wrappedValue.repeatsAnnually)
         self.onSave = onSave
     }
 
@@ -35,7 +38,10 @@ struct EditReminderView: View {
                 title: $updatedTitle,
                 date: $updatedDate,
                 description: $updatedDescription,
-                selectedColor: $updatedSelectedColor
+                selectedColor: $updatedSelectedColor,
+                notificationsEnabled: $updatedNotificationsEnabled,
+                notifyDaysBefore: $updatedNotifyDaysBefore,
+                repeatsAnnually: $updatedRepeatsAnnually
             )
             .navigationTitle("Edit Reminder")
             .navigationBarTitleDisplayMode(.inline)
@@ -46,6 +52,9 @@ struct EditReminderView: View {
                         reminder.date = updatedDate
                         reminder.description = updatedDescription
                         reminder.backgroundColor = updatedSelectedColor.rawValue
+                        reminder.notificationsEnabled = updatedNotificationsEnabled
+                        reminder.notifyDaysBefore = updatedNotifyDaysBefore
+                        reminder.repeatsAnnually = updatedRepeatsAnnually
                         onSave(reminder)
                         dismiss()
                     }

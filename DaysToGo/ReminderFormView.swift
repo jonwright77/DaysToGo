@@ -2,22 +2,19 @@
 //  ReminderFormView.swift
 //  DaysToGo
 //
-//  Created by Claude on 07/11/2025.
-//
 
 import SwiftUI
 import DaysToGoKit
 
 /// Reusable form component for reminder fields.
-///
-/// This view provides a consistent form layout for both creating new reminders
-/// and editing existing ones. It includes fields for title, date, description,
-/// and color selection.
 struct ReminderFormView: View {
     @Binding var title: String
     @Binding var date: Date
     @Binding var description: String
     @Binding var selectedColor: PastelColor
+    @Binding var notificationsEnabled: Bool
+    @Binding var notifyDaysBefore: [Int]
+    @Binding var repeatsAnnually: Bool
 
     var body: some View {
         Form {
@@ -36,6 +33,32 @@ struct ReminderFormView: View {
 
             Section(header: Text("Colour")) {
                 ColorPickerView(selectedColor: $selectedColor)
+            }
+
+            Section(header: Text("Notifications")) {
+                Toggle("Notify me", isOn: $notificationsEnabled)
+                if notificationsEnabled {
+                    ForEach(NotificationService.availableLeadTimes, id: \.days) { option in
+                        Button {
+                            if notifyDaysBefore.contains(option.days) {
+                                notifyDaysBefore = notifyDaysBefore.filter { $0 != option.days }
+                            } else {
+                                notifyDaysBefore.append(option.days)
+                            }
+                        } label: {
+                            HStack {
+                                Image(systemName: notifyDaysBefore.contains(option.days) ? "checkmark.circle.fill" : "circle")
+                                    .foregroundColor(notifyDaysBefore.contains(option.days) ? .accentColor : .secondary)
+                                Text(option.label)
+                                    .foregroundColor(.primary)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Section(header: Text("Repeat")) {
+                Toggle("Repeat annually", isOn: $repeatsAnnually)
             }
         }
     }

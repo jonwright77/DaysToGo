@@ -94,8 +94,8 @@ class ReminderStore: ReminderStoring, ObservableObject {
             let records = result.matchResults.compactMap { try? $0.1.get() }
             let cloudReminders = records.compactMap(Reminder.init)
 
-            // Merge local and cloud data
             mergeReminders(cloudReminders: cloudReminders)
+            handleRecurringReminders()
             syncState = .synced
         } catch let error as CKError {
             if error.code == .networkUnavailable || error.code == .networkFailure {
@@ -169,6 +169,7 @@ class ReminderStore: ReminderStoring, ObservableObject {
     
     func addReminder(_ reminder: Reminder) {
         reminders.append(reminder)
+        NotificationService.schedule(for: reminder)
         Task {
             do {
                 _ = try await database.save(reminder.record)
@@ -177,14 +178,16 @@ class ReminderStore: ReminderStoring, ObservableObject {
             }
         }
     }
-    
+
     func updateReminder(_ reminder: Reminder) {
         guard let index = reminders.firstIndex(where: { $0.id == reminder.id }) else { return }
 
-        // Update modification timestamp
         var updatedReminder = reminder
         updatedReminder.modifiedAt = Date()
         reminders[index] = updatedReminder
+
+        NotificationService.cancel(for: reminder)
+        NotificationService.schedule(for: updatedReminder)
 
         Task {
             do {
@@ -194,14 +197,14 @@ class ReminderStore: ReminderStoring, ObservableObject {
             }
         }
     }
-    
+
     func deleteReminder(withId id: UUID) {
         guard let reminder = reminders.first(where: { $0.id == id }), let recordID = reminder.recordID else {
-            // If no recordID, it might not have been synced yet. Just delete locally.
             reminders.removeAll { $0.id == id }
             return
         }
 
+        NotificationService.cancel(for: reminder)
         reminders.removeAll { $0.id == id }
 
         Task {
@@ -210,6 +213,36 @@ class ReminderStore: ReminderStoring, ObservableObject {
             } catch {
                 AppLogger.cloudKit.error("Error deleting reminder from CloudKit: \(error.localizedDescription)")
             }
+        }
+    }
+
+    /// Creates next-year copies of any annually-repeating reminders that have passed,
+    /// provided no future occurrence with the same title already exists.
+    private func handleRecurringReminders() {
+        let cal = Calendar.current
+        var toAdd: [Reminder] = []
+
+        for reminder in reminders where reminder.repeatsAnnually && reminder.daysRemaining < 0 {
+            guard let nextDate = cal.date(byAdding: .year, value: 1, to: reminder.date) else { continue }
+            let nextDay = cal.startOfDay(for: nextDate)
+            let alreadyExists = reminders.contains { cal.startOfDay(for: $0.date) == nextDay && $0.title == reminder.title }
+            guard !alreadyExists else { continue }
+
+            let next = Reminder(
+                title: reminder.title,
+                date: nextDate,
+                description: reminder.description,
+                backgroundColor: reminder.backgroundColor,
+                notificationsEnabled: reminder.notificationsEnabled,
+                notifyDaysBefore: reminder.notifyDaysBefore,
+                repeatsAnnually: true
+            )
+            toAdd.append(next)
+            AppLogger.general.info("Recurring reminder '\(reminder.title)' rolled over to \(nextDate)")
+        }
+
+        for r in toAdd {
+            addReminder(r)
         }
     }
 

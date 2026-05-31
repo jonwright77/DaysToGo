@@ -23,8 +23,11 @@ public struct Reminder: Identifiable, Hashable, Codable {
     public var description: String?
     public var backgroundColor: String?
     public var modifiedAt: Date
+    public var notificationsEnabled: Bool
+    public var notifyDaysBefore: [Int]
+    public var repeatsAnnually: Bool
 
-    public init(id: UUID = UUID(), recordID: CKRecord.ID? = nil, title: String, date: Date, description: String? = nil, backgroundColor: String? = nil, modifiedAt: Date = Date()) {
+    public init(id: UUID = UUID(), recordID: CKRecord.ID? = nil, title: String, date: Date, description: String? = nil, backgroundColor: String? = nil, modifiedAt: Date = Date(), notificationsEnabled: Bool = false, notifyDaysBefore: [Int] = [], repeatsAnnually: Bool = false) {
         self.id = id
         self.recordID = recordID
         self.title = title
@@ -32,6 +35,9 @@ public struct Reminder: Identifiable, Hashable, Codable {
         self.description = description
         self.backgroundColor = backgroundColor
         self.modifiedAt = modifiedAt
+        self.notificationsEnabled = notificationsEnabled
+        self.notifyDaysBefore = notifyDaysBefore
+        self.repeatsAnnually = repeatsAnnually
     }
     
     public var daysRemaining: Int {
@@ -42,6 +48,7 @@ public struct Reminder: Identifiable, Hashable, Codable {
     
     enum CodingKeys: String, CodingKey {
         case id, title, date, description, backgroundColor, modifiedAt
+        case notificationsEnabled, notifyDaysBefore, repeatsAnnually
     }
 
     public init(from decoder: Decoder) throws {
@@ -52,6 +59,9 @@ public struct Reminder: Identifiable, Hashable, Codable {
         description = try container.decodeIfPresent(String.self, forKey: .description)
         backgroundColor = try container.decodeIfPresent(String.self, forKey: .backgroundColor)
         modifiedAt = try container.decodeIfPresent(Date.self, forKey: .modifiedAt) ?? Date()
+        notificationsEnabled = try container.decodeIfPresent(Bool.self, forKey: .notificationsEnabled) ?? false
+        notifyDaysBefore = try container.decodeIfPresent([Int].self, forKey: .notifyDaysBefore) ?? []
+        repeatsAnnually = try container.decodeIfPresent(Bool.self, forKey: .repeatsAnnually) ?? false
         recordID = nil // recordID is not saved locally
     }
 
@@ -63,6 +73,9 @@ public struct Reminder: Identifiable, Hashable, Codable {
         try container.encodeIfPresent(description, forKey: .description)
         try container.encodeIfPresent(backgroundColor, forKey: .backgroundColor)
         try container.encode(modifiedAt, forKey: .modifiedAt)
+        try container.encode(notificationsEnabled, forKey: .notificationsEnabled)
+        try container.encode(notifyDaysBefore, forKey: .notifyDaysBefore)
+        try container.encode(repeatsAnnually, forKey: .repeatsAnnually)
     }
     
     public init?(from record: CKRecord) {
@@ -77,7 +90,10 @@ public struct Reminder: Identifiable, Hashable, Codable {
                   date: date,
                   description: record["description"] as? String,
                   backgroundColor: record["backgroundColor"] as? String,
-                  modifiedAt: record["modifiedAt"] as? Date ?? Date())
+                  modifiedAt: record["modifiedAt"] as? Date ?? Date(),
+                  notificationsEnabled: (record["notificationsEnabled"] as? NSNumber)?.boolValue ?? false,
+                  notifyDaysBefore: (record["notifyDaysBefore"] as? [NSNumber])?.map { $0.intValue } ?? [],
+                  repeatsAnnually: (record["repeatsAnnually"] as? NSNumber)?.boolValue ?? false)
     }
 
     public var record: CKRecord {
@@ -92,6 +108,9 @@ public struct Reminder: Identifiable, Hashable, Codable {
         record["description"] = description
         record["backgroundColor"] = backgroundColor
         record["modifiedAt"] = modifiedAt
+        record["notificationsEnabled"] = NSNumber(booleanLiteral: notificationsEnabled)
+        record["notifyDaysBefore"] = notifyDaysBefore.map { NSNumber(value: $0) } as [NSNumber]
+        record["repeatsAnnually"] = NSNumber(booleanLiteral: repeatsAnnually)
         return record
     }
 }
