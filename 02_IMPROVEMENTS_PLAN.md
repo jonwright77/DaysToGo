@@ -1819,6 +1819,34 @@ Both high-priority Functionality items from Phase 15 were implemented together a
 
 ---
 
+## Completed (Phase 15b) — Configurable Widget
+
+1. **Configurable Widget (Pin a Specific Reminder)**
+   - **Status**: ✅ Completed
+   - **Priority**: Medium
+   - **Summary**: The widget now supports user configuration. Long-pressing the widget and tapping "Edit Widget" shows a reminder picker. The selected reminder is always displayed, regardless of whether it is the next upcoming event. If no reminder is pinned, the widget falls back to the earliest upcoming reminder as before.
+   - **Implementation Details**:
+     - **SelectReminderIntent** (`DaysToGoWidget/SelectReminderIntent.swift`):
+       - `ReminderEntity: AppEntity` — lightweight wrapper (id + title) that the App Intents system can display and store
+       - `ReminderEntityQuery: EntityQuery` — `suggestedEntities()` loads upcoming reminders from the shared App Group file; `entities(for:)` resolves stored identifiers back to entities
+       - `SelectReminderIntent: WidgetConfigurationIntent` — single optional `reminder` parameter; leaving it empty means "use next upcoming"
+     - **IntentProvider** (replaced `Provider` in `DaysToGoWidget.swift`):
+       - Conforms to `AppIntentTimelineProvider` (replacing `TimelineProvider`)
+       - `timeline(for:in:)` receives the resolved intent; looks up the pinned reminder by UUID and falls back to `upcoming.first` if none is pinned or if the pinned reminder has passed
+       - All other data-freshness and file-validation logic from the original provider is preserved
+     - **Widget declaration**: switched from `StaticConfiguration` to `AppIntentConfiguration(kind:intent:provider:)` — single-line change
+     - No changes to `DaysToGoWidgetEntryView` or `SimpleEntry`
+   - **User Experience**:
+     - Long-press any widget → Edit Widget → "Reminder" field shows a searchable list of all upcoming reminders
+     - Selecting one pins it; the widget shows that reminder's title, day count, and pastel background
+     - If the pinned reminder passes (daysRemaining < 0), the widget gracefully reverts to the next upcoming reminder
+     - Default behaviour (no selection) is unchanged for existing users
+   - **Files Modified/Created**:
+     - **New**: `DaysToGoWidget/SelectReminderIntent.swift`
+     - **Modified**: `DaysToGoWidget/DaysToGoWidget.swift`
+
+---
+
 ## Phase 15 Remaining — Future Improvements
 
 The following items from the May 2026 review session are not yet started. They are grouped by category and prioritised within each group.
@@ -1826,15 +1854,6 @@ The following items from the May 2026 review session are not yet started. They a
 ---
 
 ### Functionality
-
-3. **Configurable Widget (Pin a Specific Reminder)**
-   - **Priority**: Medium
-   - **Rationale**: The widget always shows the next chronological reminder. Users often want to pin a specific countdown (e.g., a holiday, a wedding) regardless of whether it is the soonest upcoming event.
-   - **Proposed Scope**:
-     - Migrate the widget from `StaticConfiguration` to `AppIntentConfiguration`
-     - Create a `SelectReminderIntent` App Intent that lets the user pick a reminder from a list
-     - Widget falls back to next upcoming reminder if no selection is made
-   - **Files to change**: `DaysToGoWidget/DaysToGoWidget.swift`, new `DaysToGoWidget/SelectReminderIntent.swift`
 
 4. **Siri & Shortcuts Integration (App Intents)**
    - **Priority**: Medium

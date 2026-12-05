@@ -1,59 +1,52 @@
 import WidgetKit
 import SwiftUI
-import CloudKit
+import AppIntents
 import DaysToGoKit
 import os
 
-struct Provider: TimelineProvider {
+struct IntentProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> SimpleEntry {
         SimpleEntry(date: Date(), reminder: .placeholder)
     }
 
-    func getSnapshot(in context: Context, completion: @escaping (SimpleEntry) -> ()) {
-        let entry = SimpleEntry(date: Date(), reminder: .placeholder)
-        completion(entry)
+    func snapshot(for configuration: SelectReminderIntent, in context: Context) async -> SimpleEntry {
+        SimpleEntry(date: Date(), reminder: .placeholder)
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> ()) {
-        let reminder = fetchReminder()
+    func timeline(for configuration: SelectReminderIntent, in context: Context) async -> Timeline<SimpleEntry> {
+        let reminder = fetchReminder(for: configuration)
         let entry = SimpleEntry(date: Date(), reminder: reminder)
-        let timeline = Timeline(entries: [entry], policy: .atEnd)
-        completion(timeline)
+        return Timeline(entries: [entry], policy: .atEnd)
     }
-    
-    func fetchReminder() -> Reminder? {
-        guard let documentsDirectory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AppConstants.appGroupID) else {
+
+    private func fetchReminder(for configuration: SelectReminderIntent) -> Reminder? {
+        guard let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AppConstants.appGroupID) else {
             return nil
         }
-        let fileURL = documentsDirectory.appendingPathComponent(AppConstants.remindersFileName)
+        let fileURL = dir.appendingPathComponent(AppConstants.remindersFileName)
 
-        // Check if file exists and validate its age
-        guard FileManager.default.fileExists(atPath: fileURL.path) else {
-            return nil
-        }
-
-        // Validate file modification date (warn if older than 1 hour)
         if let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
-           let modificationDate = attributes[.modificationDate] as? Date {
-            let hoursSinceModification = Date().timeIntervalSince(modificationDate) / 3600
-            if hoursSinceModification > 1 {
-                // Data may be stale but still show it - better than nothing
-                os_log(.info, log: OSLog.default, "Widget data is %d hours old", Int(hoursSinceModification))
+           let modDate = attributes[.modificationDate] as? Date {
+            let hours = Date().timeIntervalSince(modDate) / 3600
+            if hours > 1 {
+                os_log(.info, log: OSLog.default, "Widget data is %d hours old", Int(hours))
             }
         }
 
-        // Attempt to load and decode data with error handling
-        guard let data = try? Data(contentsOf: fileURL) else {
+        guard let data = try? Data(contentsOf: fileURL),
+              let all = try? JSONDecoder().decode([Reminder].self, from: data) else {
             return nil
         }
 
-        // Validate JSON structure
-        guard let reminders = try? JSONDecoder().decode([Reminder].self, from: data),
-              !reminders.isEmpty else {
-            return nil
+        let upcoming = all.filter { $0.daysRemaining >= 0 }.sorted { $0.date < $1.date }
+
+        // Use the pinned reminder if it is still upcoming; otherwise fall back.
+        if let pinnedID = configuration.reminder?.id,
+           let pinned = upcoming.first(where: { $0.id.uuidString == pinnedID }) {
+            return pinned
         }
 
-        return reminders.filter { $0.daysRemaining >= 0 }.sorted { $0.date < $1.date }.first
+        return upcoming.first
     }
 }
 
@@ -62,8 +55,8 @@ struct SimpleEntry: TimelineEntry {
     let reminder: Reminder?
 }
 
-struct DaysToGoWidgetEntryView : View {
-    var entry: Provider.Entry
+struct DaysToGoWidgetEntryView: View {
+    var entry: IntentProvider.Entry
 
     var body: some View {
         VStack {
@@ -103,8 +96,7 @@ struct DaysToGoWidget: Widget {
     let kind: String = AppConstants.widgetKind
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: Provider()) {
-            entry in
+        AppIntentConfiguration(kind: kind, intent: SelectReminderIntent.self, provider: IntentProvider()) { entry in
             DaysToGoWidgetEntryView(entry: entry)
         }
         .configurationDisplayName("Days To Go")
