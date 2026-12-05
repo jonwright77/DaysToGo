@@ -72,6 +72,7 @@
 - **SwiftUI Patterns**: The app uses standard SwiftUI components like `NavigationView`, `NavigationStack`, `LazyVStack`, `Form`, and presents modal sheets for adding/editing reminders. Sheet-presented views (AddReminderView, EditReminderView, SettingsView) properly use NavigationStack to provide navigation context for toolbar buttons.
 - **Layout & Components**: `ReminderTile` is a well-defined, reusable component for the main list, now displayed full-width with larger fonts for the title and date. All text is rendered in black for consistent readability across pastel backgrounds. Colored borders (6pt thick) indicate urgency: red for overdue, yellow for today, green for within 7 days. The detail view is a simple vertical stack. The main list view has a single, clean title. `ReminderFormView` provides a shared, reusable form component used by both Add and Edit views.
 - **UI Polish**: Loading indicators (`ProgressView`) are now displayed during asynchronous data fetching in `ReminderDetailView`. Empty states for photos and calendar events have been improved with more engaging visuals and descriptive text. The widget uses the `containerBackground` API for proper display with black text on pastel backgrounds. The color picker for reminders is now a visual, tappable row of colored circles. Error alerts display context-appropriate messages with proper recovery suggestions.
+- **Dual-Screen (iPhone Duo) Support**: On hinged two-screen iPhones running iOS 27.1+, `ReminderListView` spans both displays when the phone is open: the reminder list on one screen and the selected reminder's detail on the other, with the selected tile outlined in the accent colour. The split is driven by `DualScreenLayout`, which reads the hinge's `.division` reserved region via `GeometryProxy.reservedRegions(kind:)` and re-lays out on `onHingeChange`. Content never sits in the hinge gap, and both vertical and horizontal hinge orientations are handled. When folded, or on any other device, the app uses the original single-screen push navigation.
 - **Accessibility**: Explicit accessibility labels and hints have been added to key interactive elements across `ReminderListView`, `ReminderDetailView`, `ReminderTile`, `AddReminderView`, and `EditReminderView`, improving the experience for VoiceOver users.
 - **Localization**: All user-facing strings are hardcoded in English. The project is not set up for localization.
 - **Assets**: The project includes an `AppIcon` and an `AccentColor` in `Assets.xcassets`.
@@ -270,3 +271,13 @@
 - Clear visual separation between reminder info and historical/reflective data
 - History view layout unchanged - maintains existing structure
 - Improved readability and understanding of what data is being shown
+
+### December 2026 - iPhone Duo Dual-Screen Support
+
+**Spanning Both Screens on Hinged iPhones**
+- New reusable `DualScreenLayout` view (`DaysToGo/DualScreenLayout.swift`) that splits content either side of the hinge using iOS 27.1's `ReservedRegion` (`.division`) API
+- Reacts to fold/unfold via `onHingeChange`; falls back to a single full-screen layout when folded, on older iOS, or on single-screen devices
+- `ReminderListView` shows the list on one screen and `ReminderDetailView` on the other when open; tapping a reminder updates the second screen
+- First reminder is auto-selected; newly added reminders are selected immediately; deleted or filtered-out selections fall back to the first reminder
+- Single-screen behaviour (NavigationView push to detail) is unchanged
+- Verified on a physical iPhone Duo (iPhone19,4, iOS 27.2.1) in both folded and open states

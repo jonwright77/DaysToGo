@@ -12,110 +12,195 @@ struct ReminderListView: View {
     @State private var showingSettings = false
     @State private var didAnimate = false
 
+    /// Reminder shown on the second screen when the app spans both displays.
+    @State private var selectedReminderID: Reminder.ID?
+
     init(reminderStore: ReminderStore) {
         self.reminderStore = reminderStore
         _viewModel = StateObject(wrappedValue: ReminderListViewModel(reminderStore: reminderStore))
     }
 
     var body: some View {
-        NavigationView {
+        DualScreenLayout {
+            // One screen: original push-navigation behaviour.
+            NavigationView {
+                listScreen(isSplit: false)
+            }
+            .navigationViewStyle(.stack)
+        } primary: {
+            NavigationStack {
+                listScreen(isSplit: true)
+            }
+        } secondary: {
+            NavigationStack {
+                detailScreen
+            }
+        }
+        .sheet(isPresented: $showingAddReminder) {
+            AddReminderView { newReminder in
+                viewModel.addReminder(newReminder)
+                selectedReminderID = newReminder.id
+            }
+        }
+        .sheet(isPresented: $showingSettings) {
+            SettingsView(calendarPrefs: calendarPrefs, displayPrefs: displayPrefs)
+        }
+        .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + AnimationTiming.listAnimationDelay) {
+                didAnimate = true
+            }
+            // Trigger a refresh to update daysRemaining calculations
+            viewModel.lastRefreshDate = Date()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            // Update when app comes from background to refresh daysRemaining
+            viewModel.lastRefreshDate = Date()
+        }
+    }
+
+    // MARK: - Selection (dual-screen)
+
+    /// The selected reminder if it is still in the visible list, otherwise the first one.
+    private var selectedReminder: Reminder? {
+        let reminders = viewModel.displayedReminders
+        return reminders.first { $0.id == selectedReminderID } ?? reminders.first
+    }
+
+    // MARK: - Screens
+
+    @ViewBuilder
+    private func listScreen(isSplit: Bool) -> some View {
+        ZStack {
+            Color(.systemGroupedBackground)
+                .ignoresSafeArea()
+
+            VStack(alignment: .leading, spacing: 0) {
+                // Segmented Control
+                Picker("View Mode", selection: $viewModel.selectedView) {
+                    Text("Reminders").tag(ReminderListViewModel.ReminderViewMode.reminders)
+                    Text("History").tag(ReminderListViewModel.ReminderViewMode.history)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .padding(.top, 16)
+                .padding(.bottom, 12)
+
+                if viewModel.displayedReminders.isEmpty {
+                    emptyState
+                } else {
+                    reminderList(isSplit: isSplit)
+                }
+            }
+        }
+        .toolbar {
+            // ⚙️ Settings Button (left)
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button(action: {
+                    showingSettings = true
+                }) {
+                    Image(systemName: "gearshape")
+                }
+                .accessibilityLabel("Settings")
+            }
+
+            // ➕ Add Reminder (right)
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button(action: {
+                    showingAddReminder = true
+                }) {
+                    Label("Add Reminder", systemImage: "plus")
+                }
+                .accessibilityLabel("Add new reminder")
+            }
+        }
+    }
+
+    private var emptyState: some View {
+        VStack {
+            Spacer()
+            VStack(spacing: 16) {
+                Image(systemName: viewModel.selectedView == .reminders ? "calendar.badge.exclamationmark" : "clock.arrow.circlepath")
+                    .font(.system(size: 50))
+                    .foregroundColor(.gray)
+                Text(viewModel.selectedView == .reminders ? "No upcoming reminders" : "No past reminders")
+                    .font(.title3)
+                    .foregroundColor(.secondary)
+                Text(viewModel.selectedView == .reminders ? "Tap + to add a reminder" : "Past reminders will appear here")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            Spacer()
+        }
+    }
+
+    private func reminderList(isSplit: Bool) -> some View {
+        List {
+            ForEach(viewModel.displayedReminders) { reminder in
+                row(for: reminder, isSplit: isSplit)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(role: .destructive) {
+                            viewModel.deleteReminder(reminder)
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                    }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .refreshable {
+            await viewModel.refresh()
+        }
+    }
+
+    @ViewBuilder
+    private func row(for reminder: Reminder, isSplit: Bool) -> some View {
+        let tile = ReminderTile(reminder: reminder, showUrgencyBorder: viewModel.selectedView == .reminders)
+            .scaleEffect(didAnimate ? 1.0 : 0.95)
+            .opacity(didAnimate ? 1.0 : 0)
+            .animation(.easeOut(duration: 0.4), value: didAnimate)
+
+        if isSplit {
+            // Both screens: tapping shows the reminder on the other screen.
+            let isSelected = reminder.id == selectedReminder?.id
+            Button {
+                selectedReminderID = reminder.id
+            } label: {
+                tile
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Color.accentColor, lineWidth: isSelected ? 3 : 0)
+                    )
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+        } else {
+            NavigationLink(destination: ReminderDetailView(reminder: reminder, store: reminderStore)) {
+                tile
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var detailScreen: some View {
+        if let reminder = selectedReminder {
+            ReminderDetailView(reminder: reminder, store: reminderStore)
+                .id(reminder.id) // fresh view model per reminder
+        } else {
             ZStack {
-                Color(.systemGroupedBackground)
-                    .ignoresSafeArea()
-
-                VStack(alignment: .leading, spacing: 0) {
-                    // Segmented Control
-                    Picker("View Mode", selection: $viewModel.selectedView) {
-                        Text("Reminders").tag(ReminderListViewModel.ReminderViewMode.reminders)
-                        Text("History").tag(ReminderListViewModel.ReminderViewMode.history)
-                    }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal)
-                    .padding(.top, 16)
-                    .padding(.bottom, 12)
-
-                    if viewModel.displayedReminders.isEmpty {
-                        Spacer()
-                        VStack(spacing: 16) {
-                            Image(systemName: viewModel.selectedView == .reminders ? "calendar.badge.exclamationmark" : "clock.arrow.circlepath")
-                                .font(.system(size: 50))
-                                .foregroundColor(.gray)
-                            Text(viewModel.selectedView == .reminders ? "No upcoming reminders" : "No past reminders")
-                                .font(.title3)
-                                .foregroundColor(.secondary)
-                            Text(viewModel.selectedView == .reminders ? "Tap + to add a reminder" : "Past reminders will appear here")
-                                .font(.subheadline)
-                                .foregroundColor(.secondary)
-                        }
-                        Spacer()
-                    } else {
-                        List {
-                            ForEach(viewModel.displayedReminders) { reminder in
-                                NavigationLink(destination: ReminderDetailView(reminder: reminder, store: reminderStore)) {
-                                    ReminderTile(reminder: reminder, showUrgencyBorder: viewModel.selectedView == .reminders)
-                                        .scaleEffect(didAnimate ? 1.0 : 0.95)
-                                        .opacity(didAnimate ? 1.0 : 0)
-                                        .animation(.easeOut(duration: 0.4), value: didAnimate)
-                                }
-                                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                                .listRowSeparator(.hidden)
-                                .listRowBackground(Color.clear)
-                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                    Button(role: .destructive) {
-                                        viewModel.deleteReminder(reminder)
-                                    } label: {
-                                        Label("Delete", systemImage: "trash")
-                                    }
-                                }
-                            }
-                        }
-                        .listStyle(.plain)
-                        .scrollContentBackground(.hidden)
-                        .refreshable {
-                            await viewModel.refresh()
-                        }
-                    }
+                Color(.systemGroupedBackground).ignoresSafeArea()
+                VStack(spacing: 12) {
+                    Image(systemName: "rectangle.split.2x1")
+                        .font(.system(size: 44))
+                        .foregroundColor(.secondary)
+                    Text("Select a reminder")
+                        .font(.title3)
+                        .foregroundColor(.secondary)
                 }
-            }
-            .toolbar {
-                // ⚙️ Settings Button (left)
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button(action: {
-                        showingSettings = true
-                    }) {
-                        Image(systemName: "gearshape")
-                    }
-                    .accessibilityLabel("Settings")
-                }
-
-                // ➕ Add Reminder (right)
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(action: {
-                        showingAddReminder = true
-                    }) {
-                        Label("Add Reminder", systemImage: "plus")
-                    }
-                    .accessibilityLabel("Add new reminder")
-                }
-            }
-            .sheet(isPresented: $showingAddReminder) {
-                AddReminderView { newReminder in
-                    viewModel.addReminder(newReminder)
-                }
-            }
-            .sheet(isPresented: $showingSettings) {
-                SettingsView(calendarPrefs: calendarPrefs, displayPrefs: displayPrefs)
-            }
-            .onAppear {
-                DispatchQueue.main.asyncAfter(deadline: .now() + AnimationTiming.listAnimationDelay) {
-                    didAnimate = true
-                }
-                // Trigger a refresh to update daysRemaining calculations
-                viewModel.lastRefreshDate = Date()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
-                // Update when app comes from background to refresh daysRemaining
-                viewModel.lastRefreshDate = Date()
             }
         }
     }

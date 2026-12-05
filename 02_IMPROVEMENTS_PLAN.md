@@ -1847,6 +1847,32 @@ Both high-priority Functionality items from Phase 15 were implemented together a
 
 ---
 
+## Completed (Phase 15c) — iPhone Duo Dual-Screen Support
+
+1. **Take Full Advantage of Both Screens on iPhone Duo**
+   - **Status**: ✅ Completed (December 2026)
+   - **Priority**: High
+   - **Summary**: When an iPhone Duo is open, the app spans both displays — reminder list on one screen, the selected reminder's full detail on the other — instead of stretching a single-column layout across the hinge.
+   - **Implementation Details**:
+     - **DualScreenLayout** (`DaysToGo/DualScreenLayout.swift`):
+       - Generic view taking `single`, `primary` and `secondary` content builders
+       - On iOS 27.1+ reads the active `.division` reserved region from `GeometryProxy.reservedRegions(kind:)` and places `primary`/`secondary` on either side of it, excluding the hinge and its margins
+       - Detects hinge orientation (left/right vs top/bottom split) and refuses to split if either pane would be under 200pt
+       - Uses `onHingeChange` to re-evaluate the layout when the device is folded or unfolded
+       - Falls back to `single` on earlier iOS versions and single-screen devices (deployment target remains iOS 17)
+     - **ReminderListView**:
+       - List UI extracted into `listScreen(isSplit:)`; single-screen mode keeps the original `NavigationLink` push
+       - Split mode uses selection (`selectedReminderID`) with an accent-coloured outline on the selected tile and `.isSelected` accessibility trait
+       - Detail pane hosts `ReminderDetailView` keyed with `.id(reminder.id)` so each reminder gets a fresh view model; shows a "Select a reminder" placeholder when the list is empty
+       - Add/Settings sheets moved to the outer container so they work in both modes
+   - **Testing**: Builds for the iPhone Duo simulator; verified on a physical iPhone Duo (iPhone19,4, iOS 27.2.1) folded and open.
+   - **Files Modified/Created**:
+     - **New**: `DaysToGo/DualScreenLayout.swift`
+     - **Modified**: `DaysToGo/ReminderListView.swift`
+   - **Possible follow-ups**: Apply the same split to Settings (menu on one screen, page on the other); use the history/reflection data as a dedicated second-screen view for future reminders.
+
+---
+
 ## Phase 15 Remaining — Future Improvements
 
 The following items from the May 2026 review session are not yet started. They are grouped by category and prioritised within each group.
