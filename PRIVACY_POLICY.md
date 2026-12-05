@@ -117,9 +117,13 @@ The following data is synced to your private iCloud account:
 
 We use Apple's CloudKit service to sync your data across your devices. CloudKit stores data in your private iCloud account. Apple's privacy policy applies to this service: https://www.apple.com/legal/privacy/
 
-### Wikipedia API
+### News on This Day (GDELT, Wikipedia and DeepSeek)
 
-We use Wikipedia's free public API to fetch historical events for the "On This Day" feature. This service does not require authentication and does not track users. Wikipedia's privacy policy: https://foundation.wikimedia.org/wiki/Privacy_policy
+The optional "News on This Day" feature shows a summary of the news on a reminder's reflection day:
+
+- **GDELT Project and Wikipedia**: The app requests that day's news headlines from the GDELT Project's public API (filtered by the country in your profile) and Wikipedia's "Current events" page. These requests contain only the date and country code. No account or personal information is sent. Wikipedia's privacy policy: https://foundation.wikimedia.org/wiki/Privacy_policy
+- **DeepSeek**: If you add your own DeepSeek API key in Settings, the app sends DeepSeek the date, your profile country and the news headlines so it can write a summary. Your name, reminders, photos, calendar events and location are never sent. Requests are made with your API key and are subject to DeepSeek's privacy policy: https://platform.deepseek.com
+- Your API key is stored in the device Keychain and is not synced to iCloud. Summaries are stored only on your device, and you can delete them in Settings → AI → DeepSeek.
 
 **No analytics or tracking services:** We do not use Google Analytics, Facebook SDK, or any other third-party analytics or tracking services.
 

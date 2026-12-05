@@ -19,7 +19,7 @@ struct ReminderDisplaySettingsView: View {
                 Toggle("Calendar Events", isOn: $displayPrefs.showCalendar)
                     .toggleStyle(SwitchToggleStyle(tint: .accentColor))
 
-                Toggle("On This Day", isOn: $displayPrefs.showOnThisDay)
+                Toggle("News on This Day", isOn: $displayPrefs.showOnThisDay)
                     .toggleStyle(SwitchToggleStyle(tint: .accentColor))
 
                 Toggle("Location", isOn: $displayPrefs.showLocation)

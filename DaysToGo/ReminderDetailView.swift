@@ -172,68 +172,10 @@ struct ReminderDetailView: View {
                     Divider()
                 }
 
-                // Historical Events Section
+                // News on This Day Section (DeepSeek summary)
                 if displayPrefs.showOnThisDay {
-                    if viewModel.isLoadingHistory {
-                        ProgressView()
-                            .padding()
-                    } else if !viewModel.historicalEvents.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("📅 On This Day in History")
-                                .font(.headline)
-                                .padding(.horizontal)
-
-                            ForEach(viewModel.historicalEvents) { event in
-                                VStack(alignment: .leading, spacing: 6) {
-                                    HStack {
-                                        Text(String(event.year))
-                                            .font(.title3)
-                                            .fontWeight(.bold)
-                                            .foregroundColor(.accentColor)
-
-                                        Image(systemName: event.eventType.icon)
-                                            .foregroundColor(.secondary)
-                                            .font(.caption)
-                                    }
-
-                                    Text(event.text)
-                                        .font(.subheadline)
-
-                                    // Show AI summary if available (iOS 18+)
-                                    if let aiSummary = event.aiSummary {
-                                        Text(aiSummary)
-                                            .font(.caption)
-                                            .foregroundColor(.blue)
-                                            .italic()
-                                            .padding(.top, 2)
-                                    }
-
-                                    // Show Wikipedia link if available
-                                    if let url = event.url {
-                                        Link("Read on Wikipedia →", destination: url)
-                                            .font(.caption)
-                                            .foregroundColor(.accentColor)
-                                    }
-                                }
-                                .padding(10)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Color(.systemGray6))
-                                .cornerRadius(8)
-                                .accessibilityElement(children: .combine)
-                                .accessibilityLabel("\(event.year): \(event.text)")
-                            }
-                        }
+                    NewsSummarySection(viewModel: viewModel)
                         .padding(.horizontal)
-                    } else if let fetchDate = viewModel.dateForDataFetching {
-                        VStack {
-                            Image(systemName: "calendar.badge.clock")
-                                .font(.largeTitle)
-                                .foregroundColor(.secondary)
-                            Text("No Historical Events for \(fetchDate.formatted(date: .long, time: .omitted))")
-                                .foregroundColor(.secondary)
-                        }
-                        .padding()
-                    }
 
                     Divider()
                 }
@@ -326,6 +268,13 @@ struct ReminderDetailView: View {
         }
         .onChange(of: calendarPrefs.enabledCalendarIDs) {
             viewModel.loadPhotosAndCalendarEvents(calendarPrefs: calendarPrefs)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .deepSeekAPIKeyDidChange)) { _ in
+            viewModel.loadNewsSummary()
+        }
+        .onReceive(UserProfileStore.shared.$profile.map(\.country).removeDuplicates().dropFirst()) { _ in
+            // Country changed: show the summary for the new country (stored, or generated once).
+            viewModel.loadNewsSummary()
         }
         .alert(isPresented: $viewModel.alertError.isPresent, error: viewModel.alertError) { error in
             Button("OK") {

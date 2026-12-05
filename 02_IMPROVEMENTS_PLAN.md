@@ -1873,6 +1873,32 @@ Both high-priority Functionality items from Phase 15 were implemented together a
 
 ---
 
+## Completed (Phase 15d) — DeepSeek "News on This Day"
+
+1. **Summarise Real News from the Reflection Day, Prioritising the User's Country**
+   - **Status**: ✅ Completed (December 2026)
+   - **Priority**: High
+   - **Summary**: The Wikipedia "On This Day" section was replaced with an AI digest of what was in the news on the reminder's reflection day. A first version asked DeepSeek directly, but the model has no reliable day-level knowledge, so the app now finds real stories first and DeepSeek only summarises them.
+   - **Implementation Details**:
+     - **NewsSourceService** (`DaysToGo/Services/NewsSourceService.swift`):
+       - GDELT DOC 2.0 API (`mode=artlist`, `sourcecountry:<FIPS>`, `sort=hybridrel`, day window) for up to 75 national headlines; titles de-duplicated; one 6-second retry when rate-limited
+       - Wikipedia `Portal:Current events/<yyyy_MMMM_d>` wikitext parsed into stories (bullet text + cited article URL + outlet, prefixed with its parent topic)
+       - Profile country names mapped to FIPS 10-4 codes; "Other" gets world news only
+     - **DeepSeekNewsService** (`DaysToGo/Services/DeepSeekNewsService.swift`):
+       - Sends up to 60 local + 40 world numbered headlines to `deepseek-chat` with `response_format: json_object`; system prompt forbids facts not in the headlines
+       - Reply decoded into `NewsSummary.Item`s with validated source IDs; only cited sources are stored
+       - `NewsSummaryCache` actor persists summaries keyed by day + country (`NewsSummaries-v2.json`)
+       - Typed `DeepSeekError`s for missing/invalid key, no credit (402), rate limit, no stories, future dates
+       - `validate(apiKey:)` uses `GET /models` (no tokens)
+     - **DeepSeekKeyStore**: Keychain storage (`AfterFirstUnlockThisDeviceOnly`), posts `.deepSeekAPIKeyDidChange`
+     - **UI**: `NewsSummarySection` (story cards, source links, refresh button, empty/error states); `DeepSeekSettingsView` under Settings → AI
+     - **ReminderDetailViewModel**: `newsSummary` / `newsError` / `isLoadingNews`, `loadNewsSummary(forceRefresh:)` reads the cache before any network call; country comes from `UserProfileStore`
+     - Removed `WikipediaService`, `HistoricalEvent` and `HistoricalEventFetching`; added `NewsSummaryFetching` protocol and `MockNewsSummaryService`
+   - **Testing**: Verified on device with a real DeepSeek key. Note: the test target was already failing to compile before this change (test files can't find `Reminder` — likely a missing `import DaysToGoKit`).
+   - **Possible follow-ups**: Fix the test target and add tests for the wikitext parser and cache; add a richer national source for pre-2017 dates; show article thumbnails (GDELT `socialimage`).
+
+---
+
 ## Phase 15 Remaining — Future Improvements
 
 The following items from the May 2026 review session are not yet started. They are grouped by category and prioritised within each group.

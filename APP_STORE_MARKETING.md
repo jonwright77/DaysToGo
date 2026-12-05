@@ -37,7 +37,7 @@ Each reminder reveals four types of personal context:
 
 🗺️ **Location History** - See where you were with an interactive map showing your movements throughout the day
 
-📜 **On This Day** - Discover historical events that happened on the exact same date and year in the past
+📰 **News on This Day** - Read an AI summary of the real news stories from that day, with your country's headlines first
 
 **FEATURES YOU'LL LOVE**
 
@@ -135,7 +135,7 @@ Features in this release:
 • View photos from your library on reflection dates
 • See calendar events from corresponding past dates
 • Explore location history with interactive maps
-• Discover historical events from Wikipedia
+• Catch up on the news from that day, with links to the original articles
 • Separate views for upcoming reminders and past events
 • Home screen widget for quick access
 • iCloud sync across all your devices

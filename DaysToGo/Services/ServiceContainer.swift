@@ -39,8 +39,8 @@ class ServiceContainer {
     /// Service for reminder storage and synchronization.
     let reminderStore: any ReminderStoring
 
-    /// Service for fetching historical events from Wikipedia.
-    let historyService: any HistoricalEventFetching
+    /// Service for AI summaries of the news on a given day (DeepSeek).
+    let newsService: any NewsSummaryFetching
 
     /// Service for tracking and fetching location data.
     let locationService: any LocationFetching
@@ -50,19 +50,19 @@ class ServiceContainer {
     ///   - photoService: The photo service to use. Defaults to `PhotoService()`.
     ///   - calendarService: The calendar service to use. Defaults to `CalendarService()`.
     ///   - reminderStore: The reminder store to use. Defaults to `ReminderStore()`.
-    ///   - historyService: The historical event service to use. Defaults to `WikipediaService()`.
+    ///   - newsService: The news summary service to use. Defaults to `DeepSeekNewsService()`.
     ///   - locationService: The location service to use. Defaults to `LocationService()`.
     init(
         photoService: any PhotoFetching = PhotoService(),
         calendarService: any CalendarFetching = CalendarService(),
         reminderStore: any ReminderStoring = ReminderStore(),
-        historyService: any HistoricalEventFetching = WikipediaService(),
+        newsService: any NewsSummaryFetching = DeepSeekNewsService(),
         locationService: any LocationFetching = LocationService()
     ) {
         self.photoService = photoService
         self.calendarService = calendarService
         self.reminderStore = reminderStore
-        self.historyService = historyService
+        self.newsService = newsService
         self.locationService = locationService
     }
 }

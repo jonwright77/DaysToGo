@@ -7,19 +7,19 @@
 - **Third-Party Dependencies**: There are no third-party dependencies evident from the project structure or `project.pbxproj` file.
 - **App Architecture**: The architecture has been refactored to a clean **MVVM (Model-View-ViewModel)** pattern with Dependency Injection.
     - **ViewModels**: `ReminderListViewModel` contains business logic for filtering reminders into future and past lists, with a `selectedView` published property to manage the Reminders/History view mode. `ReminderDetailViewModel` manages state for the detail view.
-    - **Services**: Service protocols (`PhotoFetching`, `CalendarFetching`, `ReminderStoring`, `HistoricalEventFetching`, `LocationFetching`) are defined in `DaysToGoKit/Protocols.swift` with comprehensive documentation. Concrete services (`PhotoService`, `CalendarService`, `ReminderStore`, `WikipediaService`, `LocationService`) implement these protocols.
+    - **Services**: Service protocols (`PhotoFetching`, `CalendarFetching`, `ReminderStoring`, `NewsSummaryFetching`, `LocationFetching`) are defined in `DaysToGoKit/Protocols.swift` with comprehensive documentation. Concrete services (`PhotoService`, `CalendarService`, `ReminderStore`, `WikipediaService`, `LocationService`) implement these protocols.
     - **Dependency Injection**: A centralized `ServiceContainer` class manages all service dependencies. Services can be injected via the container's shared instance or through custom instances for testing. ViewModels provide convenience initializers that use the service container by default.
 - **Data Model & Persistence**:
-    - The primary data models are the `Reminder`, `CalendarEventViewModel`, `HistoricalEvent`, `UserProfile`, and `LocationPoint` structs.
+    - The primary data models are the `Reminder`, `CalendarEventViewModel`, `NewsSummary`, `UserProfile`, and `LocationPoint` structs.
     - The `Reminder` model includes a `modifiedAt` timestamp property used for conflict resolution during sync operations.
-    - The `HistoricalEvent` model represents Wikipedia events with year, text, eventType (event/birth/death/selected), url, imageUrl, and optional aiSummary. Holiday events are excluded from the app.
+    - The `NewsSummary` model stores an AI news digest for one day and country: a list of items (headline, summary, local/world scope, cited source IDs), the cited sources (title, URL, outlet), an optional note, generation date and model. Summaries are cached on device in `Application Support/NewsSummaries-v2.json`.
     - The `UserProfile` model stores user's firstName, surname, and country, with helper properties (fullName, greeting) for personalization.
     - The `LocationPoint` model stores latitude, longitude, timestamp, and accuracy data for location history tracking.
     - **Persistence is handled by a hybrid approach**: Reminders are saved immediately to a local JSON file within a **shared App Group container** for quick access and offline support. These local changes are then asynchronously synchronized with **CloudKit** for iCloud synchronization across devices.
     - **CloudKit Sync Strategy**: The app uses intelligent merge logic that compares local and cloud reminders by modification timestamp, uploads local-only changes, downloads new cloud reminders, and resolves conflicts by choosing the most recently modified version. This prevents data loss during offline/online transitions.
     - **Sync State Tracking**: `ReminderStore` publishes a `syncState` property (synced, syncing, offline, error) that tracks the current CloudKit synchronization status, providing visibility into network connectivity and sync issues.
     - **User Profile Management**: `UserProfileStore` manages user profile data (firstName, surname, country) via UserDefaults, with automatic persistence and onboarding status tracking.
-    - **Display Preferences**: `ReminderDisplayPreferences` manages user preferences for which data types are visible in reminder details (Photos, Calendar Events, On This Day, Location). Preferences are stored in UserDefaults and default to all enabled.
+    - **Display Preferences**: `ReminderDisplayPreferences` manages user preferences for which data types are visible in reminder details (Photos, Calendar Events, News on This Day, Location). Preferences are stored in UserDefaults and default to all enabled.
     - Calendar preferences are stored in `UserDefaults` by `CalendarPreferences`.
     - All app-wide constants (App Group ID, widget kind, notification names) are centralized in `DaysToGoKit/Constants.swift`.
 
@@ -40,9 +40,9 @@
     - **Smart Date Selection**: `ReminderDetailViewModel` uses different dates based on reminder status - for future/today reminders (Reminders view), it uses the reflection date to show corresponding past data; for past reminders (History view), it uses the actual reminder date to show what happened on that day.
     - **Photo Fetching**: `PhotoService` fetches images from the user's photo library for the appropriate date (reflection date for future events, reminder date for past events).
     - **Calendar Fetching**: `CalendarService` fetches calendar events for the appropriate date (reflection date for future events, reminder date for past events).
-    - **Historical Events**: `WikipediaService` fetches "On This Day" historical events from Wikipedia's free API for the appropriate date, showing events, births, and deaths that match the exact year. Recurring holidays are excluded to focus on unique historical events. No API key required, completely free with unlimited access.
+    - **News on This Day**: For each reminder's data date, `NewsSourceService` finds real stories published that day: headlines from outlets in the user's profile country via the GDELT DOC API (2017 onwards, FIPS country filter, no key) and world news from Wikipedia's `Portal:Current events/<date>` page (each cited bullet becomes a source). `DeepSeekNewsService` sends the numbered headlines to DeepSeek (`deepseek-chat`, JSON mode) with instructions to use only those headlines, lead with the user's country, then add major world stories. The result is cached per day + country so the API is only called once; a refresh button forces a new summary. Each story card links to its source articles.
     - **Location Tracking**: `LocationService` tracks location changes in the background using CoreLocation, building a detailed history of user movements over time. Location data for the appropriate date is displayed on an interactive map in the reminder detail view. Uses continuous location updates with 20-meter distance filter for detailed tracking, automatically records the first location of each day, stores last 90 days of data locally, and filters poor accuracy locations (except for daily first entries).
-    - **Settings Menu**: A hierarchical `SettingsView` with organized sections for Personal (Profile) and Data Sources (Display Options, Calendars), plus an About section with app version, developer information (Jon Wright), and technology stack (SwiftUI & CloudKit). Display Options allow users to toggle visibility of Photos, Calendar Events, On This Day, and Location sections in reminder details.
+    - **Settings Menu**: A hierarchical `SettingsView` with organized sections for Personal (Profile), Data Sources (Display Options, Calendars) and AI (DeepSeek API key — stored in the Keychain, validated against the API, with a control to clear stored summaries), plus an About section with app version, developer information (Jon Wright), and technology stack (SwiftUI & CloudKit). Display Options allow users to toggle visibility of Photos, Calendar Events, News on This Day, and Location sections in reminder details.
     - **Customizable Reminder Appearance**: Reminders can now have an optional description and a customizable background color selected from 12 pastel options displayed in a 2×6 grid layout.
     - **Splash Screen**: A custom splash screen is displayed on app launch.
 - **Gaps & TODOs**: 
@@ -281,3 +281,14 @@
 - First reminder is auto-selected; newly added reminders are selected immediately; deleted or filtered-out selections fall back to the first reminder
 - Single-screen behaviour (NavigationView push to detail) is unchanged
 - Verified on a physical iPhone Duo (iPhone19,4, iOS 27.2.1) in both folded and open states
+
+### December 2026 - DeepSeek "News on This Day"
+
+**Real News Stories, Summarised by AI**
+- Replaced the Wikipedia "On This Day" section (`WikipediaService`, `HistoricalEvent`) with a news digest for the reminder's reflection day
+- `NewsSourceService` fetches stories from GDELT (user's country, 2017+) and Wikipedia Current events (world news, ~20 years)
+- `DeepSeekNewsService` summarises only the fetched headlines via the DeepSeek chat API in JSON mode, prioritising the profile country
+- Summaries cached on device per day + country; ↻ button on the section forces a refresh; changing profile country loads that country's summary
+- New Settings → AI → DeepSeek screen: save/test/remove API key (Keychain, this device only) and clear stored summaries
+- Story cards show a national (📍) or world (🌐) marker and links to source articles
+- GDELT rate limit (1 request / 5s) handled with a single delayed retry

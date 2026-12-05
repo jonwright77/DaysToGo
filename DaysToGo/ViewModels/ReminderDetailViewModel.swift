@@ -19,18 +19,20 @@ class ReminderDetailViewModel: ObservableObject {
     @Published var reminder: Reminder
     @Published var reflectionPhotos: [UIImage] = []
     @Published var calendarEvents: [CalendarEventViewModel] = []
-    @Published var historicalEvents: [HistoricalEvent] = []
+    @Published var newsSummary: NewsSummary?
+    @Published var newsError: String?
     @Published var locationPoints: [LocationPoint] = []
     @Published var isLoadingPhotos = false
     @Published var isLoadingEvents = false
-    @Published var isLoadingHistory = false
+    @Published var isLoadingNews = false
     @Published var isLoadingLocations = false
     @Published var alertError: AppError?
 
     private let reminderStore: any ReminderStoring
     private let photoService: any PhotoFetching
     private let calendarService: any CalendarFetching
-    private let historyService: any HistoricalEventFetching
+    private let newsService: any NewsSummaryFetching
+    private let countryProvider: @MainActor () -> String
     private let locationService: any LocationFetching
 
     // Cache keys to avoid redundant API calls
@@ -56,21 +58,23 @@ class ReminderDetailViewModel: ObservableObject {
     ///   - reminderStore: The store managing reminders.
     ///   - photoService: The service for fetching photos.
     ///   - calendarService: The service for fetching calendar events.
-    ///   - historyService: The service for fetching historical events.
+    ///   - newsService: The service for AI news summaries.
     ///   - locationService: The service for fetching location data.
     init(
         reminder: Reminder,
         reminderStore: any ReminderStoring,
         photoService: any PhotoFetching,
         calendarService: any CalendarFetching,
-        historyService: any HistoricalEventFetching,
-        locationService: any LocationFetching
+        newsService: any NewsSummaryFetching,
+        locationService: any LocationFetching,
+        countryProvider: @escaping @MainActor () -> String = { UserProfileStore.shared.profile.country }
     ) {
         self.reminder = reminder
         self.reminderStore = reminderStore
         self.photoService = photoService
         self.calendarService = calendarService
-        self.historyService = historyService
+        self.newsService = newsService
+        self.countryProvider = countryProvider
         self.locationService = locationService
     }
 
@@ -88,7 +92,7 @@ class ReminderDetailViewModel: ObservableObject {
             reminderStore: services.reminderStore,
             photoService: services.photoService,
             calendarService: services.calendarService,
-            historyService: services.historyService,
+            newsService: services.newsService,
             locationService: services.locationService
         )
     }
@@ -107,7 +111,7 @@ class ReminderDetailViewModel: ObservableObject {
             reminderStore: reminderStore,
             photoService: ServiceContainer.shared.photoService,
             calendarService: ServiceContainer.shared.calendarService,
-            historyService: ServiceContainer.shared.historyService,
+            newsService: ServiceContainer.shared.newsService,
             locationService: ServiceContainer.shared.locationService
         )
     }
@@ -120,7 +124,7 @@ class ReminderDetailViewModel: ObservableObject {
         // Check if we need to reload data
         let shouldReloadPhotos = cachedReflectionDate != fetchDate
         let shouldReloadEvents = cachedReflectionDate != fetchDate || cachedCalendarIDs != calendarIDSet
-        let shouldReloadHistory = cachedReflectionDate != fetchDate
+        let shouldReloadNews = cachedReflectionDate != fetchDate
         let shouldReloadLocations = cachedReflectionDate != fetchDate
 
         // Update cache keys
@@ -168,24 +172,8 @@ class ReminderDetailViewModel: ObservableObject {
             }
         }
 
-        if shouldReloadHistory {
-            Task {
-                isLoadingHistory = true
-                defer { isLoadingHistory = false }
-                do {
-                    var events = try await historyService.fetchEvents(from: fetchDate, maxCount: 10)
-                    // Enhance with AI summaries (iOS 18+ only, no-op on older versions)
-                    events = await historyService.enhanceWithAI(events)
-                    historicalEvents = events
-                } catch let error as AppError {
-                    if self.alertError == nil {
-                        self.alertError = error
-                    }
-                } catch {
-                    // Silently fail for historical events - not critical
-                    AppLogger.general.error("Failed to fetch historical events: \(error.localizedDescription)")
-                }
-            }
+        if shouldReloadNews {
+            loadNewsSummary()
         }
 
         if shouldReloadLocations {
@@ -204,6 +192,40 @@ class ReminderDetailViewModel: ObservableObject {
         }
     }
     
+    // MARK: - News Summary
+
+    private var newsTask: Task<Void, Never>?
+
+    /// Loads the news summary for the data date. Uses the stored copy when there is one,
+    /// so the DeepSeek API is only called the first time (or when `forceRefresh` is true).
+    func loadNewsSummary(forceRefresh: Bool = false) {
+        guard let fetchDate = dateForDataFetching else { return }
+        let country = countryProvider()
+
+        newsTask?.cancel()
+        newsTask = Task {
+            newsError = nil
+
+            if !forceRefresh, let cached = await newsService.cachedSummary(for: fetchDate, country: country) {
+                newsSummary = cached
+                return
+            }
+            if !forceRefresh { newsSummary = nil }
+
+            isLoadingNews = true
+            defer { isLoadingNews = false }
+            do {
+                let summary = try await newsService.summary(for: fetchDate, country: country, forceRefresh: forceRefresh)
+                guard !Task.isCancelled else { return }
+                newsSummary = summary
+            } catch {
+                guard !Task.isCancelled else { return }
+                newsError = error.localizedDescription
+                AppLogger.general.error("Failed to load news summary: \(error.localizedDescription)")
+            }
+        }
+    }
+
     func deleteReminder() {
         reminderStore.deleteReminder(withId: reminder.id)
     }

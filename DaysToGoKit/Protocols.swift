@@ -75,23 +75,23 @@ public protocol CalendarFetching {
     func fetchEvents(from date: Date, in calendars: [EKCalendar]) async throws -> [EKEvent]
 }
 
-// MARK: - Historical Event Service Protocol
+// MARK: - News Summary Service Protocol
 
-/// Protocol for fetching historical events from Wikipedia's "On This Day" feature.
-public protocol HistoricalEventFetching {
-    /// Fetches historical events from a specific date.
+/// Protocol for producing (and caching) AI summaries of the news on a given day.
+public protocol NewsSummaryFetching {
+    /// Whether the service is configured (e.g. an API key has been provided).
+    var isConfigured: Bool { get }
+
+    /// Returns a previously stored summary without making a network request.
+    func cachedSummary(for date: Date, country: String) async -> NewsSummary?
+
+    /// Returns the summary for a day, using the stored copy unless `forceRefresh` is true.
     /// - Parameters:
-    ///   - date: The date to fetch historical events from.
-    ///   - maxCount: Maximum number of events to return (default: 10).
-    /// - Returns: An array of HistoricalEvent objects.
-    /// - Throws: `AppError` if the operation fails (network, API error, etc.).
-    func fetchEvents(from date: Date, maxCount: Int) async throws -> [HistoricalEvent]
-
-    /// Enhances events with AI-generated summaries (iOS 18+ only).
-    /// - Parameter events: The events to enhance.
-    /// - Returns: Events with AI summaries added (where available).
-    /// - Note: On devices without Apple Intelligence, returns events unchanged.
-    func enhanceWithAI(_ events: [HistoricalEvent]) async -> [HistoricalEvent]
+    ///   - date: The day to summarise.
+    ///   - country: The user's country, used to prioritise national news. Empty means worldwide.
+    ///   - forceRefresh: Ignore any stored copy and generate a new summary.
+    /// - Throws: An error if the summary can't be generated.
+    func summary(for date: Date, country: String, forceRefresh: Bool) async throws -> NewsSummary
 }
 
 // MARK: - Location Service Protocol

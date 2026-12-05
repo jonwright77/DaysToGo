@@ -82,24 +82,25 @@ class MockCalendarService: CalendarFetching {
     }
 }
 
-class MockHistoryService: HistoricalEventFetching {
+class MockNewsSummaryService: NewsSummaryFetching {
+    var isConfigured = true
     var shouldThrowError = false
-    var eventsToReturn: [HistoricalEvent] = []
+    var cached: NewsSummary?
+    var summaryToReturn = NewsSummary(day: "2025-01-01", country: "", items: [.init(headline: "Mock", summary: "Mock summary", isLocal: true, sourceIDs: [])], sources: [], model: "mock")
+    private(set) var fetchCount = 0
 
-    func fetchEvents(from date: Date, maxCount: Int) async throws -> [HistoricalEvent] {
-        if shouldThrowError {
-            throw AppError.underlying(NSError(domain: "HistoryFetchError", code: 1))
-        }
-        return eventsToReturn
+    func cachedSummary(for date: Date, country: String) async -> NewsSummary? {
+        cached
     }
 
-    func enhanceWithAI(_ events: [HistoricalEvent]) async -> [HistoricalEvent] {
-        // Mock AI enhancement - just add a simple summary
-        return events.map { event in
-            var enhanced = event
-            enhanced.aiSummary = "In \(event.year), \(event.text.lowercased())"
-            return enhanced
+    func summary(for date: Date, country: String, forceRefresh: Bool) async throws -> NewsSummary {
+        if !forceRefresh, let cached { return cached }
+        if shouldThrowError {
+            throw AppError.underlying(NSError(domain: "NewsSummaryError", code: 1))
         }
+        fetchCount += 1
+        cached = summaryToReturn
+        return summaryToReturn
     }
 }
 

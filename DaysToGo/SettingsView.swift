@@ -53,6 +53,24 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    NavigationLink(destination: DeepSeekSettingsView()) {
+                        HStack {
+                            Image(systemName: "sparkles")
+                                .foregroundColor(.accentColor)
+                                .frame(width: 28)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("DeepSeek")
+                                Text(DeepSeekKeyStore.hasKey ? "API key saved" : "Add an API key for news summaries")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("AI")
+                }
+
+                Section {
                     HStack {
                         Image(systemName: "info.circle")
                             .foregroundColor(.accentColor)
