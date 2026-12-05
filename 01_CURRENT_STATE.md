@@ -72,7 +72,7 @@
 - **SwiftUI Patterns**: The app uses standard SwiftUI components like `NavigationView`, `NavigationStack`, `LazyVStack`, `Form`, and presents modal sheets for adding/editing reminders. Sheet-presented views (AddReminderView, EditReminderView, SettingsView) properly use NavigationStack to provide navigation context for toolbar buttons.
 - **Layout & Components**: `ReminderTile` is a well-defined, reusable component for the main list, now displayed full-width with larger fonts for the title and date. All text is rendered in black for consistent readability across pastel backgrounds. Colored borders (6pt thick) indicate urgency: red for overdue, yellow for today, green for within 7 days. The detail view is a simple vertical stack. The main list view has a single, clean title. `ReminderFormView` provides a shared, reusable form component used by both Add and Edit views.
 - **UI Polish**: Loading indicators (`ProgressView`) are now displayed during asynchronous data fetching in `ReminderDetailView`. Empty states for photos and calendar events have been improved with more engaging visuals and descriptive text. The widget uses the `containerBackground` API for proper display with black text on pastel backgrounds. The color picker for reminders is now a visual, tappable row of colored circles. Error alerts display context-appropriate messages with proper recovery suggestions.
-- **Dual-Screen (iPhone Duo) Support**: On hinged two-screen iPhones running iOS 27.1+, `ReminderListView` spans both displays when the phone is open: the reminder list on one screen and the selected reminder's detail on the other, with the selected tile outlined in the accent colour. The split is driven by `DualScreenLayout`, which reads the hinge's `.division` reserved region via `GeometryProxy.reservedRegions(kind:)` and re-lays out on `onHingeChange`. Content never sits in the hinge gap, and both vertical and horizontal hinge orientations are handled. When folded, or on any other device, the app uses the original single-screen push navigation.
+- **Dual-Screen (iPhone Duo) Support**: On the iPhone Duo's large inner screen (or any full-screen window at least 600pt wide), `ReminderListView` shows a list/detail split: the reminder list on the left (~40% width, 300–420pt) and the selected reminder's detail on the right, separated by a divider. The top reminder is selected by default and the selected tile is outlined in the accent colour. If iOS reports a hinge dividing the window (iOS 27.1+ `.division` reserved region), the panes are placed either side of the hinge instead. The front (cover) screen, narrow multitasking windows and other iPhones keep the original single-screen push navigation. Layout logic lives in `DualScreenLayout`.
 - **Accessibility**: Explicit accessibility labels and hints have been added to key interactive elements across `ReminderListView`, `ReminderDetailView`, `ReminderTile`, `AddReminderView`, and `EditReminderView`, improving the experience for VoiceOver users.
 - **Localization**: All user-facing strings are hardcoded in English. The project is not set up for localization.
 - **Assets**: The project includes an `AppIcon` and an `AccentColor` in `Assets.xcassets`.
@@ -292,3 +292,12 @@
 - New Settings → AI → DeepSeek screen: save/test/remove API key (Keychain, this device only) and clear stored summaries
 - Story cards show a national (📍) or world (🌐) marker and links to source articles
 - GDELT rate limit (1 request / 5s) handled with a single delayed retry
+
+### December 2026 - Inner Screen List/Detail Split
+
+**Using the iPhone Duo's Inner Screen Real Estate**
+- The inner screen is a single large display, so the hinge-region split never triggered there; the split is now based on window width
+- Windows at least 600pt wide (inner screen ~670pt; front screen ~466pt) show the list on the left and the selected reminder's detail on the right
+- Top reminder selected by default; tapping a reminder updates the detail pane without navigating
+- Front screen behaviour unchanged; narrow multitasking windows on the inner screen also keep single-screen navigation
+- Hinge-based split retained for windows the system divides with a `.division` reserved region

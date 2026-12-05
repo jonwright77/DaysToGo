@@ -1870,6 +1870,7 @@ Both high-priority Functionality items from Phase 15 were implemented together a
      - **New**: `DaysToGo/DualScreenLayout.swift`
      - **Modified**: `DaysToGo/ReminderListView.swift`
    - **Possible follow-ups**: Apply the same split to Settings (menu on one screen, page on the other); use the history/reflection data as a dedicated second-screen view for future reminders.
+   - **Update (December 2026) — Inner screen split**: On device, the Duo's inner screen turned out to be a single large display that reports no `.division` region, so the app still used push navigation there. `DualScreenLayout` now also splits any window at least 600pt wide (`minimumSplitWidth`): list on the left (40% of the width, clamped to 300–420pt), a hairline divider, and the detail on the right. The front screen (~466pt) and narrow multitasking windows are unaffected. The hinge-region split is kept as the first choice when the system reports one. Verified on a physical iPhone Duo inner screen.
 
 ---
 
