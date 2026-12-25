@@ -97,7 +97,12 @@ struct DaysToGoWidgetEntryView: View {
             }
         }
         .containerBackground(for: .widget) {
-            colorFromString(entry.reminder?.backgroundColor) ?? Color.gray
+            // Same soft gradient as the tiles in the app.
+            let tint = colorFromString(entry.reminder?.backgroundColor) ?? Color.gray
+            ZStack {
+                LinearGradient(colors: [tint, tint.opacity(0.65)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                RadialGradient(colors: [.white.opacity(0.45), .clear], center: .topLeading, startRadius: 0, endRadius: 200)
+            }
         }
     }
 }

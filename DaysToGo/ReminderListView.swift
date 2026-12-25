@@ -191,7 +191,7 @@ struct ReminderListView: View {
         List {
             ForEach(viewModel.displayedReminders) { reminder in
                 row(for: reminder, isSplit: isSplit)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -210,9 +210,24 @@ struct ReminderListView: View {
         }
     }
 
+    /// The nearest upcoming reminder is large, ones within a week are regular,
+    /// and ones further away are compact. History tiles are all regular.
+    private func tileStyle(for reminder: Reminder) -> ReminderTile.Style {
+        guard viewModel.selectedView == .reminders else { return .regular }
+        if reminder.id == viewModel.displayedReminders.first?.id { return .hero }
+        if reminder.isInProgress || reminder.daysRemaining <= 7 { return .regular }
+        return .compact
+    }
+
     @ViewBuilder
     private func row(for reminder: Reminder, isSplit: Bool) -> some View {
-        let tile = ReminderTile(reminder: reminder, showUrgencyBorder: viewModel.selectedView == .reminders)
+        let style = tileStyle(for: reminder)
+        let tile = ReminderTile(
+            reminder: reminder,
+            style: style,
+            showsStatus: viewModel.selectedView == .reminders,
+            showsPhoto: viewModel.selectedView == .history
+        )
             .scaleEffect(didAnimate ? 1.0 : 0.95)
             .opacity(didAnimate ? 1.0 : 0)
             .animation(.easeOut(duration: 0.4), value: didAnimate)
@@ -225,7 +240,7 @@ struct ReminderListView: View {
             } label: {
                 tile
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12)
+                        RoundedRectangle(cornerRadius: ReminderTile.cornerRadius(for: style), style: .continuous)
                             .stroke(Color.accentColor, lineWidth: isSelected ? 3 : 0)
                     )
             }

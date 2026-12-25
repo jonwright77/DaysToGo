@@ -10,6 +10,49 @@
 import SwiftUI
 import DaysToGoKit
 
+// MARK: - Countdown wording
+
+/// How a reminder's countdown reads, shared by the list tiles and the Now card.
+struct CountdownParts: Equatable {
+    /// "Day" before the number for a trip in progress.
+    var prefix: String?
+    /// The big number; nil for "Today".
+    var number: Int?
+    /// The words after the number ("days to go", "of 8"), or "Today".
+    var unit: String
+    /// An optional line underneath.
+    var detail: String?
+
+    init(for reminder: Reminder) {
+        if let day = reminder.currentDayNumber {
+            prefix = "Day"
+            number = day
+            unit = "of \(reminder.dayCount)"
+            detail = "happening now"
+        } else if reminder.isPast {
+            let ago = reminder.isMultiDay ? abs(reminder.daysUntilEnd) : abs(reminder.daysRemaining)
+            number = ago
+            unit = ago == 1 ? "day ago" : "days ago"
+            detail = reminder.isMultiDay ? "since your \(reminder.dayCount)-day trip ended" : nil
+        } else if reminder.daysRemaining == 0 {
+            number = nil
+            unit = "Today"
+            detail = reminder.isMultiDay ? "Day 1 of \(reminder.dayCount)" : nil
+        } else {
+            let days = reminder.daysRemaining
+            number = days
+            unit = days == 1 ? "day to go" : "days to go"
+            detail = reminder.isMultiDay ? "\(reminder.dayCount)-day trip" : nil
+        }
+    }
+
+    /// "64 days to go", "Day 3 of 8", "Today".
+    var spoken: String {
+        guard let number else { return unit }
+        return [prefix, "\(number)", unit].compactMap { $0 }.joined(separator: " ")
+    }
+}
+
 // MARK: - Now card
 
 struct NowCard: View {
@@ -21,25 +64,8 @@ struct NowCard: View {
 
     private var tint: Color { colorFromString(reminder.backgroundColor) ?? Color(.systemGray5) }
 
-    /// The big number, the word that follows it, and a line underneath.
-    private var countdown: (number: Int?, word: String, detail: String?) {
-        if let day = reminder.currentDayNumber {
-            return (day, "Day", "of \(reminder.dayCount) · happening now")
-        }
-        if reminder.isPast {
-            let ago = reminder.isMultiDay ? abs(reminder.daysUntilEnd) : abs(reminder.daysRemaining)
-            let detail = reminder.isMultiDay ? "since your \(reminder.dayCount)-day trip ended" : nil
-            return (ago, ago == 1 ? "day ago" : "days ago", detail)
-        }
-        if reminder.daysRemaining == 0 {
-            return (nil, "Today", reminder.isMultiDay ? "Day 1 of \(reminder.dayCount)" : nil)
-        }
-        let days = reminder.daysRemaining
-        return (days, days == 1 ? "day to go" : "days to go", reminder.isMultiDay ? "\(reminder.dayCount)-day trip" : nil)
-    }
-
     var body: some View {
-        let countdown = countdown
+        let countdown = CountdownParts(for: reminder)
         VStack(spacing: 10) {
             Text("NOW")
                 .font(.caption.weight(.bold))
@@ -82,23 +108,24 @@ struct NowCard: View {
     }
 
     @ViewBuilder
-    private func countdownView(_ countdown: (number: Int?, word: String, detail: String?)) -> some View {
+    private func countdownView(_ countdown: CountdownParts) -> some View {
         VStack(spacing: 4) {
-            if let _ = countdown.number {
-                if countdown.word == "Day" {
-                    // "Day 3" reads better with the word first.
+            if countdown.number != nil {
+                if let prefix = countdown.prefix {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text("Day")
+                        Text(prefix)
                             .font(.system(size: 34, weight: .semibold, design: .rounded))
                         bigNumber
                     }
+                    Text(countdown.unit)
+                        .font(.title3.weight(.semibold))
                 } else {
                     bigNumber
-                    Text(countdown.word)
+                    Text(countdown.unit)
                         .font(.title3.weight(.semibold))
                 }
             } else {
-                Label(countdown.word, systemImage: "sparkles")
+                Label(countdown.unit, systemImage: "sparkles")
                     .font(.system(size: 52, weight: .bold, design: .rounded))
                     .symbolEffect(.bounce, options: .nonRepeating, value: reminder.id)
             }
@@ -130,14 +157,8 @@ struct NowCard: View {
         withAnimation(.snappy(duration: 0.9)) { shownCount = target }
     }
 
-    private func accessibilityText(_ countdown: (number: Int?, word: String, detail: String?)) -> String {
-        let count: String
-        if let number = countdown.number {
-            count = countdown.word == "Day" ? "Day \(number)" : "\(number) \(countdown.word)"
-        } else {
-            count = countdown.word
-        }
-        return [reminder.title, reminder.dateRangeText, count, countdown.detail].compactMap { $0 }.joined(separator: ", ")
+    private func accessibilityText(_ countdown: CountdownParts) -> String {
+        [reminder.title, reminder.dateRangeText, countdown.spoken, countdown.detail].compactMap { $0 }.joined(separator: ", ")
     }
 }
 
