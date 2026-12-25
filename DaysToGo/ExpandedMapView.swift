@@ -172,7 +172,8 @@ struct ExpandedMapView: View {
                     style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round)
                 )
         }
-        ForEach(Array(route.points.enumerated()), id: \.element.id) { index, point in
+        ForEach(dotIndices, id: \.self) { index in
+            let point = route.points[index]
             if index != 0 && index != route.points.count - 1 {
                 Annotation("", coordinate: point.coordinate) {
                     Circle()
@@ -195,6 +196,12 @@ struct ExpandedMapView: View {
                 RouteEndpointPin(kind: .end).onTapGesture { scrub(to: route.points.count - 1, follow: false) }
             }
         }
+    }
+
+    /// Points that get a tappable dot. Drawing hundreds of annotations is slow and
+    /// cluttered, so at most ~80 are shown; the timeline still covers every point.
+    private var dotIndices: [Int] {
+        LocationService.evenlySampled(Array(route.points.indices), maxCount: 80)
     }
 
     // MARK: Timeline
@@ -292,12 +299,15 @@ struct ExpandedMapView: View {
         if scrubIndex == nil || scrubIndex == last { scrub(to: 0, follow: true) }
         isPlaying = true
         playTask = Task {
-            // Aim for a ~20 second playback whatever the number of points.
-            let step = max(0.15, min(0.8, 20.0 / Double(last)))
+            // Aim for a ~20 second playback whatever the number of points:
+            // at most ~100 frames, skipping points on busy days.
+            let frames = min(last, 100)
+            let stride = max(1, Int((Double(last) / Double(frames)).rounded(.up)))
+            let delay = max(0.15, min(0.8, 20.0 / Double(frames)))
             while !Task.isCancelled, let index = scrubIndex, index < last {
-                try? await Task.sleep(nanoseconds: UInt64(step * 1_000_000_000))
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
                 guard !Task.isCancelled else { break }
-                scrub(to: index + 1, follow: true)
+                scrub(to: min(index + stride, last), follow: true)
             }
             isPlaying = false
         }

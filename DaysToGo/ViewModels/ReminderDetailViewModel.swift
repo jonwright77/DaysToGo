@@ -181,7 +181,7 @@ class ReminderDetailViewModel: ObservableObject {
                 isLoadingLocations = true
                 defer { isLoadingLocations = false }
                 do {
-                    let locations = try await locationService.fetchLocations(from: fetchDate, maxCount: 50)
+                    let locations = try await locationService.fetchLocations(from: fetchDate, maxCount: 1000)
                     self.locationPoints = locations
                     AppLogger.general.info("Fetched \(locations.count) location points for fetch date")
                 } catch {

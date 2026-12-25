@@ -112,7 +112,7 @@ public protocol LocationFetching {
     /// Fetches location points from a specific date (within 24 hours).
     /// - Parameters:
     ///   - date: The date to fetch locations from.
-    ///   - maxCount: Maximum number of location points to return (default: 50).
+    ///   - maxCount: Maximum number of location points to return, spread evenly across the day (default: 1000).
     /// - Returns: An array of LocationPoint objects from that date.
     /// - Throws: `AppError` if the operation fails.
     func fetchLocations(from date: Date, maxCount: Int) async throws -> [LocationPoint]
