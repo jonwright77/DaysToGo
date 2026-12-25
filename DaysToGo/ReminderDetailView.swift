@@ -191,14 +191,7 @@ struct ReminderDetailView: View {
                                 .font(.headline)
                                 .padding(.horizontal)
 
-                            LocationMapView(locationPoints: viewModel.locationPoints)
-                                .frame(height: 250)
-                                .cornerRadius(12)
-                                .padding(.horizontal)
-
-                            Text("\(viewModel.locationPoints.count) location\(viewModel.locationPoints.count == 1 ? "" : "s") recorded")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                            LocationMapView(locationPoints: viewModel.locationPoints, date: viewModel.dateForDataFetching)
                                 .padding(.horizontal)
                         }
                     } else if let fetchDate = viewModel.dateForDataFetching {
