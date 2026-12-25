@@ -22,101 +22,31 @@ struct ReminderDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 24) {
-                // For past reminders (History), show the reminder date and what data is being displayed for
-                // For future reminders, show reminder info at top, then reflective data section
-                if viewModel.isBrowsingDays {
-                    // MULTI-DAY VIEW - a trip that has started or finished: flip through its days
-                    multiDayHeader
-                } else if viewModel.reminder.daysRemaining < 0 {
-                    // HISTORY VIEW - Past event - show the actual reminder date
-                    Text(viewModel.reminder.title)
-                        .font(.title)
-                        .bold()
-
-                    VStack(spacing: 8) {
-                        Text(viewModel.reminder.date.formatted(.dateTime.weekday(.wide).day().month(.wide).year()))
-                            .font(.headline)
-                        let daysAgo = abs(viewModel.reminder.daysRemaining)
-                        Text("\(daysAgo) day\(daysAgo == 1 ? "" : "s") ago")
-                            .font(.title2)
-                            .fontWeight(.medium)
-                        Text("Showing data from this day")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(.horizontal)
-
-                    Divider()
-
-                    if let description = viewModel.reminder.description, !description.isEmpty {
-                        VStack(alignment: .leading) {
-                            Text("Description")
-                                .font(.headline)
-                            Text(description)
-                                .font(.body)
-                        }
-                        .padding(.horizontal)
-                    }
-                } else {
-                    // REMINDERS VIEW - Future/today event - show reminder info, then reflective data
-                    Text(viewModel.reminder.title)
-                        .font(.title)
-                        .bold()
-
-                    Text(viewModel.reminder.dateRangeText)
-                        .font(.headline)
-                        .multilineTextAlignment(.center)
-
-                    if viewModel.reminder.isMultiDay {
-                        Text("\(viewModel.reminder.dayCount) days")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
-
-                    Text(viewModel.reminder.daysRemaining == 0 ? "Today" : "\(viewModel.reminder.daysRemaining) day\(viewModel.reminder.daysRemaining == 1 ? "" : "s") left")
-                        .font(.title2)
-                        .fontWeight(.medium)
-
-                    if let description = viewModel.reminder.description, !description.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Details")
-                                .font(.headline)
-                            Text(description)
-                                .font(.body)
-                        }
-                        .padding(.horizontal)
-                        .padding(.top, 8)
-                    }
-
-                    Divider()
-                        .padding(.top, 8)
-
-                    // Reflective data section heading
-                    if let reflectionDate = viewModel.reminder.reflectionDate {
-                        Text("What happened on")
-                            .font(.title2)
-                            .fontWeight(.semibold)
-                            .padding(.top, 8)
-
-                        Text(reflectionDate.formatted(.dateTime.weekday(.wide).day().month(.wide).year()))
-                            .font(.headline)
-                            .foregroundColor(.secondary)
-                            .padding(.bottom, 8)
-                    }
+        // Wide window (the whole unfolded Duo screen, or a window split by the hinge):
+        // Now on the left, Then on the right. Otherwise Now sits above Then.
+        DualScreenLayout {
+            ScrollView {
+                VStack(spacing: 28) {
+                    nowPanel
+                    thenPanel
                 }
-
-                daySections
-                    .id(viewModel.dateForDataFetching)
-                    .transition(.push(from: flipEdge))
+                .padding()
             }
-            .padding()
+            .simultaneousGesture(daySwipe)
+        } primary: {
+            ScrollView {
+                nowPanel.padding()
+            }
+            .background(Color(.systemGroupedBackground))
+        } secondary: {
+            ScrollView {
+                thenPanel.padding()
+            }
+            .simultaneousGesture(daySwipe)
         }
-        .simultaneousGesture(daySwipe)
         .sensoryFeedback(.selection, trigger: viewModel.selectedDayIndex)
-        .navigationTitle("Reminder Details")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("") // the Now card shows the title
+        .toolbarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button("Edit") { showingEdit = true }
@@ -194,6 +124,83 @@ struct ReminderDetailView: View {
                 Text(suggestion)
             }
         }
+    }
+
+    // MARK: - Now
+
+    /// The reminder itself: title, dates and the countdown.
+    private var nowPanel: some View {
+        let reminder = viewModel.reminder
+        return VStack(spacing: 20) {
+            NowCard(reminder: reminder)
+
+            if reminder.daysRemaining > 0, let reflectionDate = reminder.reflectionDate {
+                TimeMirror(
+                    thenDate: reflectionDate,
+                    eventDate: reminder.date,
+                    days: reminder.daysRemaining,
+                    title: reminder.title
+                )
+            }
+
+            if let description = reminder.description, !description.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    SectionHeader(title: "Details", systemImage: "text.alignleft")
+                    Text(description)
+                        .font(.body)
+                        .textSelection(.enabled)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    // MARK: - Then
+
+    /// The past day this reminder looks back at, with everything recorded on it.
+    private var thenPanel: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            thenHeader
+            daySections
+                .id(viewModel.dateForDataFetching)
+                .transition(.push(from: flipEdge))
+        }
+    }
+
+    private var thenHeader: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("THEN")
+                .font(.caption.weight(.bold))
+                .tracking(2)
+                .foregroundColor(.secondary)
+
+            if viewModel.isBrowsingDays {
+                DayFlipper(
+                    days: viewModel.browsableDays,
+                    totalDays: viewModel.reminder.dayCount,
+                    selectedIndex: viewModel.selectedDayIndex,
+                    onSelect: { flip(to: $0) }
+                )
+            } else if let date = viewModel.dateForDataFetching {
+                Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide).year()))
+                    .font(.title2.weight(.bold))
+                Text(thenSubtitle)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var thenSubtitle: String {
+        let reminder = viewModel.reminder
+        if reminder.daysRemaining > 0 {
+            let days = reminder.daysRemaining
+            return "\(days) day\(days == 1 ? "" : "s") ago: as far back as \(reminder.title) is ahead"
+        }
+        if reminder.daysRemaining == 0 { return "Today so far" }
+        return "The day itself"
     }
 
     // MARK: - Day data
@@ -337,52 +344,6 @@ struct ReminderDetailView: View {
     }
 
     // MARK: - Multi-day
-
-    private var multiDayHeader: some View {
-        let reminder = viewModel.reminder
-        return VStack(spacing: 16) {
-            Text(reminder.title)
-                .font(.title)
-                .bold()
-                .multilineTextAlignment(.center)
-
-            VStack(spacing: 6) {
-                Text(reminder.dateRangeText)
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                Text(multiDayStatus)
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-            }
-
-            DayFlipper(
-                days: viewModel.browsableDays,
-                totalDays: reminder.dayCount,
-                selectedIndex: viewModel.selectedDayIndex,
-                onSelect: { flip(to: $0) }
-            )
-
-            if let description = reminder.description, !description.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Details")
-                        .font(.headline)
-                    Text(description)
-                        .font(.body)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal)
-            }
-        }
-    }
-
-    private var multiDayStatus: String {
-        let reminder = viewModel.reminder
-        if let day = reminder.currentDayNumber {
-            return "Day \(day) of \(reminder.dayCount) · happening now"
-        }
-        let ago = abs(reminder.daysUntilEnd)
-        return "\(reminder.dayCount) days · ended \(ago) day\(ago == 1 ? "" : "s") ago"
-    }
 
     private func flip(to index: Int) {
         guard viewModel.isBrowsingDays, index != viewModel.selectedDayIndex else { return }

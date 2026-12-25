@@ -16,6 +16,9 @@ struct ReminderListView: View {
     @State private var selectedReminderID: Reminder.ID?
     /// Reminder pushed on the single-screen navigation stack.
     @State private var pushedReminder: Reminder?
+    /// Inner screen only: hide the list so the reminder fills the screen,
+    /// with Now and Then side by side.
+    @AppStorage("detailFillsInnerScreen") private var detailFillsScreen = false
 
     init(reminderStore: ReminderStore) {
         self.reminderStore = reminderStore
@@ -23,7 +26,7 @@ struct ReminderListView: View {
     }
 
     var body: some View {
-        DualScreenLayout {
+        DualScreenLayout(collapsesPrimary: detailFillsScreen) {
             // One screen: original push-navigation behaviour.
             NavigationStack {
                 listScreen(isSplit: false)
@@ -38,6 +41,19 @@ struct ReminderListView: View {
         } secondary: {
             NavigationStack {
                 detailScreen
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button {
+                                withAnimation(.spring(duration: 0.4)) { detailFillsScreen.toggle() }
+                            } label: {
+                                Label(
+                                    detailFillsScreen ? "Show List" : "Fill Screen",
+                                    systemImage: detailFillsScreen ? "sidebar.leading" : "arrow.up.left.and.arrow.down.right"
+                                )
+                            }
+                            .accessibilityHint(detailFillsScreen ? "Shows your reminders beside this one" : "Shows Now and Then side by side")
+                        }
+                    }
             }
         }
         .sheet(isPresented: $showingAddReminder) {

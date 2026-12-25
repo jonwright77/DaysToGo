@@ -14,6 +14,9 @@
 import SwiftUI
 
 struct DualScreenLayout<Single: View, Primary: View, Secondary: View>: View {
+    /// When split, hide `primary` and give `secondary` the whole width. The views
+    /// keep their identity, so state such as a detail's view model survives.
+    var collapsesPrimary: Bool = false
     @ViewBuilder var single: () -> Single
     @ViewBuilder var primary: () -> Primary
     @ViewBuilder var secondary: () -> Secondary
@@ -39,11 +42,15 @@ struct DualScreenLayout<Single: View, Primary: View, Secondary: View>: View {
     }
 
     private func splitBody(_ split: SplitGeometry) -> some View {
-        ZStack(alignment: .topLeading) {
+        let secondaryFrame = collapsesPrimary ? split.bounds : split.secondary
+        return ZStack(alignment: .topLeading) {
             primary()
                 .frame(width: split.primary.width, height: split.primary.height)
-                .offset(x: split.primary.minX, y: split.primary.minY)
-            if let divider = split.divider {
+                .offset(x: collapsesPrimary ? -split.primary.width : split.primary.minX, y: split.primary.minY)
+                .opacity(collapsesPrimary ? 0 : 1)
+                .accessibilityHidden(collapsesPrimary)
+                .allowsHitTesting(!collapsesPrimary)
+            if let divider = split.divider, !collapsesPrimary {
                 Rectangle()
                     .fill(Color(.separator))
                     .frame(width: divider.width, height: divider.height)
@@ -51,8 +58,8 @@ struct DualScreenLayout<Single: View, Primary: View, Secondary: View>: View {
                     .ignoresSafeArea()
             }
             secondary()
-                .frame(width: split.secondary.width, height: split.secondary.height)
-                .offset(x: split.secondary.minX, y: split.secondary.minY)
+                .frame(width: secondaryFrame.width, height: secondaryFrame.height)
+                .offset(x: secondaryFrame.minX, y: secondaryFrame.minY)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -77,6 +84,10 @@ private struct SplitGeometry {
     let secondary: CGRect
     /// A visible divider line for side-by-side splits (nil when split by a physical hinge).
     let divider: CGRect?
+    /// The whole area, used when the primary pane is collapsed.
+    var bounds: CGRect {
+        primary.union(secondary).union(divider ?? .null)
+    }
 
     /// Minimum usable size for a pane when splitting around a hinge.
     private static let minimumPaneLength: CGFloat = 200
