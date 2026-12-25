@@ -3,22 +3,23 @@
 ## Project Overview
 
 - **Targets & Schemes**: The project has three targets: `DaysToGo` (main app), `DaysToGoTests` (unit tests), and `DaysToGoUITests` (UI tests). A new **`DaysToGoKit` framework** has been added to share code between the main app and its extensions. Standard schemes for each target are assumed.
-- **Swift/SwiftUI Versions**: The `.xcodeproj` file specifies `SWIFT_VERSION = 5.0`, but the use of modern APIs like `@Environment(\.dismiss)` and `async/await` suggests a Swift 5.5+ environment. The deployment target is set to iOS 18.5. The codebase is **Swift 6 concurrency-compliant**, with proper MainActor isolation and no data race warnings.
+- **Swift/SwiftUI Versions**: The `.xcodeproj` file specifies `SWIFT_VERSION = 5.0`, but the use of modern APIs like `@Environment(\.dismiss)` and `async/await` suggests a Swift 5.5+ environment. The deployment target is iOS 17.0 (some features, such as the zoom transition to the expanded map and the hinge-aware split, need iOS 18 or 27.1 and fall back gracefully). The codebase is **Swift 6 concurrency-compliant**, with proper MainActor isolation and no data race warnings.
 - **Third-Party Dependencies**: There are no third-party dependencies evident from the project structure or `project.pbxproj` file.
 - **App Architecture**: The architecture has been refactored to a clean **MVVM (Model-View-ViewModel)** pattern with Dependency Injection.
     - **ViewModels**: `ReminderListViewModel` contains business logic for filtering reminders into future and past lists, with a `selectedView` published property to manage the Reminders/History view mode. `ReminderDetailViewModel` manages state for the detail view.
-    - **Services**: Service protocols (`PhotoFetching`, `CalendarFetching`, `ReminderStoring`, `NewsSummaryFetching`, `LocationFetching`) are defined in `DaysToGoKit/Protocols.swift` with comprehensive documentation. Concrete services (`PhotoService`, `CalendarService`, `ReminderStore`, `WikipediaService`, `LocationService`) implement these protocols.
+    - **Services**: Service protocols (`PhotoFetching`, `CalendarFetching`, `ReminderStoring`, `NewsSummaryFetching`, `LocationFetching`) are defined in `DaysToGoKit/Protocols.swift` with comprehensive documentation. Concrete services (`PhotoService`, `CalendarService`, `ReminderStore`, `DeepSeekNewsService`, `LocationService`) implement these protocols. `GeoPhotoService` loads geotagged photos for the expanded map, and `NewsSourceService` finds the headlines that DeepSeek summarises.
     - **Dependency Injection**: A centralized `ServiceContainer` class manages all service dependencies. Services can be injected via the container's shared instance or through custom instances for testing. ViewModels provide convenience initializers that use the service container by default.
 - **Data Model & Persistence**:
     - The primary data models are the `Reminder`, `CalendarEventViewModel`, `NewsSummary`, `UserProfile`, and `LocationPoint` structs.
-    - The `Reminder` model includes a `modifiedAt` timestamp property used for conflict resolution during sync operations.
+    - The `Reminder` model includes a `modifiedAt` timestamp property used for conflict resolution during sync operations, and an optional `endDate` for multi-day reminders such as holidays (`nil` for a single day; synced to CloudKit as `endDate`). Helpers in `DaysToGoKit/Reminder.swift` (`isMultiDay`, `dayCount`, `days`, `elapsedDays`, `isInProgress`, `currentDayNumber`, `isPast`, `dateRangeText`, `shifted(byYears:)`) drive the list, detail and widget.
     - The `NewsSummary` model stores an AI news digest for one day and country: a list of items (headline, summary, local/world scope, cited source IDs), the cited sources (title, URL, outlet), an optional note, generation date and model. Summaries are cached on device in `Application Support/NewsSummaries-v2.json`.
     - The `UserProfile` model stores user's firstName, surname, and country, with helper properties (fullName, greeting) for personalization.
-    - The `LocationPoint` model stores latitude, longitude, timestamp, and accuracy data for location history tracking.
+    - The `LocationPoint` model stores latitude, longitude, timestamp, and accuracy data for location history tracking. Points are stored on device only (not in iCloud), one JSON file per day in the App Group container (`Locations/yyyy-MM-dd.json`) by `LocationDayStore`.
     - **Persistence is handled by a hybrid approach**: Reminders are saved immediately to a local JSON file within a **shared App Group container** for quick access and offline support. These local changes are then asynchronously synchronized with **CloudKit** for iCloud synchronization across devices.
     - **CloudKit Sync Strategy**: The app uses intelligent merge logic that compares local and cloud reminders by modification timestamp, uploads local-only changes, downloads new cloud reminders, and resolves conflicts by choosing the most recently modified version. This prevents data loss during offline/online transitions.
     - **Sync State Tracking**: `ReminderStore` publishes a `syncState` property (synced, syncing, offline, error) that tracks the current CloudKit synchronization status, providing visibility into network connectivity and sync issues.
     - **User Profile Management**: `UserProfileStore` manages user profile data (firstName, surname, country) via UserDefaults, with automatic persistence and onboarding status tracking.
+    - **News Preferences**: `NewsPreferences` (in `DeepSeekNewsService.swift`) stores the number of stories in the news digest (3–15, default 6) and the user's free-text interests (up to 500 characters) in UserDefaults (`newsStoryCount`, `newsInterests`).
     - **Display Preferences**: `ReminderDisplayPreferences` manages user preferences for which data types are visible in reminder details (Photos, Calendar Events, News on This Day, Location). Preferences are stored in UserDefaults and default to all enabled.
     - Calendar preferences are stored in `UserDefaults` by `CalendarPreferences`.
     - All app-wide constants (App Group ID, widget kind, notification names) are centralized in `DaysToGoKit/Constants.swift`.
@@ -28,21 +29,23 @@
 - **Implemented**:
     - **Onboarding Flow**: First-time users see a beautiful 3-page onboarding experience that collects firstName, surname, and country via structured inputs. Page 2 features separate text fields for first name (required) and surname (optional). Page 3 provides a wheel-style country picker with 40+ countries sorted alphabetically. The onboarding uses a full-screen modal with smooth page transitions, validation, and proper completion tracking.
     - **User Profile Management**: Users can view and edit their profile (firstName, surname, country) through Settings → Profile. The profile form includes separate name fields and a country picker matching the onboarding experience. Profile data is persisted via UserDefaults and displayed throughout the app for personalization (fullName in Settings menu, firstName in greetings).
-    - **Reminders/History Split View**: The main list view features a segmented control at the top to switch between "Reminders" (today and future events) and "History" (past events). Future reminders are sorted earliest to latest, while past reminders are sorted most recent to earliest. Each view has contextual empty states. The view has a clean, minimal design with the segmented control as the primary navigation element.
+    - **Reminders/History Split View**: The main list view features a segmented control at the top to switch between "Reminders" (today, future, and multi-day reminders still in progress) and "History" (reminders whose last day has passed). Future reminders are sorted earliest to latest, while past reminders are sorted by end date, most recent first. Each view has contextual empty states. The view has a clean, minimal design with the segmented control as the primary navigation element.
     - **iCloud Sync**: Reminders are automatically synced across devices using CloudKit.
     - **Pull-to-Refresh**: Users can manually refresh the reminder list by pulling down, triggering a CloudKit sync with visual feedback.
-    - **Home Screen Widget**: A widget is available to show upcoming reminders, fetching data from the **shared App Group container** for fast, offline-capable display. The widget includes data freshness validation and warns when data is stale (over 1 hour old).
+    - **Home Screen Widget**: A widget is available to show upcoming reminders (a multi-day reminder in progress shows "Day N of M"), fetching data from the **shared App Group container** for fast, offline-capable display. The widget includes data freshness validation and warns when data is stale (over 1 hour old).
     - **CRUD for Reminders**: Users can create, view, edit, and delete reminders. Swipe left on any reminder tile to reveal a delete button, or swipe fully for instant deletion.
     - **Reminder List**: `ReminderListView` displays reminders in a full-width list, sorted by date.
     - **Reminder Detail**: `ReminderDetailView` shows details for a selected reminder, including an optional description.
     - **Countdown Calculation**: The `Reminder` model includes a `daysRemaining` computed property.
     - **Past-Date Logic**: A `reflectionDate` computed property calculates the date in the past corresponding to the "days remaining" count.
     - **Smart Date Selection**: `ReminderDetailViewModel` uses different dates based on reminder status - for future/today reminders (Reminders view), it uses the reflection date to show corresponding past data; for past reminders (History view), it uses the actual reminder date to show what happened on that day.
+    - **Multi-Day Reminders (Holidays)**: A reminder can cover a date range ("Multiple days" toggle with an end date in the add/edit form). Before it starts it counts down to the first day exactly like a single-day reminder. While in progress it stays in Reminders as "Day N of M" (yellow border); once the last day passes it moves to History ("8 days · ended 3 days ago"). For trips that have started or finished, the detail view shows a day flipper (‹ › arrows, a strip of day chips, or swiping left/right on the page): `ReminderDetailViewModel.browsableDays` lists the elapsed days, `selectedDayIndex` picks one, and photos, calendar events, news and the map load for that day. Results from a day the user has flipped away from are discarded. Finished trips open on day 1, trips in progress open on today. Annual repeats move the whole range and keep its length.
     - **Photo Fetching**: `PhotoService` fetches images from the user's photo library for the appropriate date (reflection date for future events, reminder date for past events).
     - **Calendar Fetching**: `CalendarService` fetches calendar events for the appropriate date (reflection date for future events, reminder date for past events).
-    - **News on This Day**: For each reminder's data date, `NewsSourceService` finds real stories published that day: headlines from outlets in the user's profile country via the GDELT DOC API (2017 onwards, FIPS country filter, no key) and world news from Wikipedia's `Portal:Current events/<date>` page (each cited bullet becomes a source). `DeepSeekNewsService` sends the numbered headlines to DeepSeek (`deepseek-chat`, JSON mode) with instructions to use only those headlines, lead with the user's country, then add major world stories. The result is cached per day + country so the API is only called once; a refresh button forces a new summary. Each story card links to its source articles.
-    - **Location Tracking**: `LocationService` tracks location changes in the background using CoreLocation, building a detailed history of user movements over time. Location data for the appropriate date is displayed on an interactive map in the reminder detail view. Uses continuous location updates with 20-meter distance filter for detailed tracking, automatically records the first location of each day, stores last 90 days of data locally, and filters poor accuracy locations (except for daily first entries).
-    - **Settings Menu**: A hierarchical `SettingsView` with organized sections for Personal (Profile), Data Sources (Display Options, Calendars) and AI (DeepSeek API key — stored in the Keychain, validated against the API, with a control to clear stored summaries), plus an About section with app version, developer information (Jon Wright), and technology stack (SwiftUI & CloudKit). Display Options allow users to toggle visibility of Photos, Calendar Events, News on This Day, and Location sections in reminder details.
+    - **News on This Day**: For each reminder's data date, `NewsSourceService` finds real stories published that day: headlines from outlets in the user's profile country via the GDELT DOC API (2017 onwards, FIPS country filter, no key) and world news from Wikipedia's `Portal:Current events/<date>` page (each cited bullet becomes a source). `DeepSeekNewsService` sends the numbered headlines to DeepSeek (`deepseek-chat`, JSON mode) with instructions to use only those headlines, lead with the user's country, then add major world stories. The user chooses how many stories the digest has and can describe their interests (Settings → DeepSeek → News Digest); both go into the prompt, and interests are prioritised without inventing stories. The result is cached per day + country + settings (changing the settings produces a fresh digest) so the API is only called once; a refresh button forces a new summary. Each story card links to its source articles.
+    - **Location Tracking**: `LocationService` tracks location changes in the background using CoreLocation, building a detailed history of user movements over time. Uses continuous location updates with 20-meter distance filter for detailed tracking, automatically records the first location of each day, and filters poor accuracy locations (except for daily first entries). `LocationDayStore` keeps one file per day, buffers new points and writes them every 25 points, every minute, or when the app goes to the background, and deletes days older than 90. `fetchLocations` returns up to 1000 points for a day, thinned evenly across the whole day (keeping the first and last).
+    - **Map**: The detail view shows a map card with the day's route, start/end pins, distance and time span. Tapping it opens `ExpandedMapView` full screen (zoom transition on iOS 18+): map styles (standard, satellite, hybrid), compass, scale and 3D pitch, a "show whole day" button, and a timeline that scrubs or plays back through the day (~20 seconds) showing the time, nearby place name (reverse geocoding) and Look Around when available. At most ~80 route dots are drawn; the timeline covers every point. On a wide window (iPhone Duo unfolded) the day's geotagged photos appear as map pins and in a gallery beside the map; selecting a photo flies to it and moves the timeline, and scrubbing highlights the photo taken nearest that time.
+    - **Settings Menu**: A hierarchical `SettingsView` with organized sections for Personal (Profile), Data Sources (Display Options, Calendars) and AI (DeepSeek API key — stored in the Keychain, validated against the API; News Digest story count and interests; a control to clear stored summaries), plus an About section with app version, developer information (Jon Wright), and technology stack (SwiftUI & CloudKit). Display Options allow users to toggle visibility of Photos, Calendar Events, News on This Day, and Location sections in reminder details.
     - **Customizable Reminder Appearance**: Reminders can now have an optional description and a customizable background color selected from 12 pastel options displayed in a 2×6 grid layout.
     - **Splash Screen**: A custom splash screen is displayed on app launch.
 - **Gaps & TODOs**: 
@@ -65,7 +68,7 @@
 - **Dependency Management**: The `ServiceContainer` class provides centralized dependency injection, managing all service instances with support for both production (shared singleton) and testing (custom instances) scenarios.
 - **Reusable Extensions**: The codebase includes helpful extensions like `BindingExtensions.swift` which provides the `.isPresent` computed property for Optional bindings, enabling cleaner alert presentation code with proper nil-checking using Mirror reflection.
 - **Performance Optimizations**: ViewModels implement intelligent caching (e.g., `cachedReflectionDate`, `cachedCalendarIDs`) to prevent redundant API calls when data hasn't changed. Photo fetching is consistently ordered by creation date without shuffling.
-- **Test Coverage**: Unit test coverage has been established. There are now tests for the `Reminder` model's date logic and for the `ReminderListViewModel` and `ReminderDetailViewModel`, using mock services to isolate them from external dependencies.
+- **Test Coverage**: Unit test coverage has been established. There are tests for the `Reminder` model's date logic, the `ReminderListViewModel` and `ReminderDetailViewModel` (using mock services), and `LocationDayStore` (`DaysToGoTests/ServiceTests/LocationDayStoreTests.swift`). **Note:** the test target currently fails to compile (`ReminderDetailViewModelTests.swift` can't find `Reminder`, likely a missing `import DaysToGoKit`), so these tests don't run until that is fixed.
 
 ## UX/UI Snapshot
 
@@ -80,7 +83,7 @@
 ## Privacy & Permissions
 
 - **Photo/Calendar Access**: The app correctly uses `PHPhotoLibrary.requestAuthorization` and `EKEventStore.requestFullAccessToEvents` to request permissions.
-- **Location Access**: The app uses `CLLocationManager.requestAlwaysAuthorization` to enable background location tracking. Location tracking uses continuous updates with 20-meter distance filter for detailed movement history. The first location of each day is always recorded. Data is stored locally and automatically cleaned up after 90 days.
+- **Location Access**: The app uses `CLLocationManager.requestAlwaysAuthorization` to enable background location tracking. Location tracking uses continuous updates with 20-meter distance filter for detailed movement history. The first location of each day is always recorded. Data is stored locally on the device only (never in iCloud) and automatically cleaned up after 90 days. The expanded map sends coordinates to Apple for place names and Look Around.
 - **Permission Prompts**: Permissions are requested on app launch (location) or when features are first used (photos/calendar). The app gracefully handles permission denial by showing alerts with helpful recovery suggestions.
 - **Privacy Manifest**: The `Info.plist` file contains the necessary usage descriptions: `NSPhotoLibraryUsageDescription`, `NSCalendarsUsageDescription`, `NSLocationWhenInUseUsageDescription`, `NSLocationAlwaysAndWhenInUseUsageDescription`, and `NSLocationAlwaysUsageDescription`. Background location updates are declared in `UIBackgroundModes`.
 
@@ -301,3 +304,34 @@
 - Top reminder selected by default; tapping a reminder updates the detail pane without navigating
 - Front screen behaviour unchanged; narrow multitasking windows on the inner screen also keep single-screen navigation
 - Hinge-based split retained for windows the system divides with a `.division` reserved region
+
+### December 2026 - News Digest Settings
+
+**Choose the Number of Stories and Your Interests**
+- Settings → DeepSeek → News Digest: a stepper for the number of stories (3–15, default 6) and a free-text interests field (up to 500 characters)
+- Both are passed to the DeepSeek prompt; matching headlines are prioritised while still covering the day's biggest news, and the model is told never to invent stories
+- Stored summaries are keyed by these settings, so changing them produces a fresh digest
+- `max_tokens` scales with the story count
+
+### December 2026 - Expanded Map with Timeline and Geotagged Photos
+
+**A Full Map of the Day**
+- The map card shows the route with start/end pins, distance and time span; tapping it opens `ExpandedMapView`
+- Map styles, compass, scale, 3D pitch, fit-route button; timeline scrubbing and playback with place names and Look Around
+- iPhone Duo unfolded: geotagged photos (`GeoPhotoService`) as map pins and a gallery beside the map, linked to the timeline
+
+### December 2026 - Location History: More Points and Per-Day Storage
+
+**Whole Days, Less Writing**
+- Fixed `fetchLocations` returning only the first 50 points of a day (cutting off afternoons); it now returns up to 1000, spread evenly across the day
+- Location history moved from one `locations.json` (rewritten on every 20 m update) to one file per day with batched writes; the old file is migrated automatically on first launch
+
+### December 2026 - Multi-Day Reminders (Holidays)
+
+**Flip Through Every Day of a Trip**
+- Optional `endDate` on `Reminder` ("Multiple days" in the add/edit form)
+- Upcoming trips count down to the first day; trips in progress show "Day N of M" in the list and widget; finished trips move to History
+- Day flipper in the detail view (arrows, day strip, swipe) loads photos, calendar, news and map for each day
+- Annual repeats keep the trip's length
+- **Release note:** `endDate` is a new CloudKit field. It is created automatically in the Development environment; deploy the schema to Production before an App Store release
+

@@ -35,16 +35,18 @@ Each reminder reveals four types of personal context:
 
 📅 **Calendar Events** - View what meetings, events, and appointments filled your schedule on past dates
 
-🗺️ **Location History** - See where you were with an interactive map showing your movements throughout the day
+🗺️ **Location History** - See where you were on a full-screen map of your day: replay your route, scrub through the timeline, switch to satellite view and step into Look Around
 
-📰 **News on This Day** - Read an AI summary of the real news stories from that day, with your country's headlines first
+📰 **News on This Day** - Read an AI summary of the real news stories from that day, with your country's headlines first. Choose how many stories you get and tell it what you're interested in
 
 **FEATURES YOU'LL LOVE**
 
 ✓ **Beautiful Reminders** - Customize with 12 pastel colors and optional descriptions
+✓ **Holidays & Trips** - Give a reminder a date range, then flip through every day of the trip afterwards: photos, plans, news and the map for each day
+✓ **Made for iPhone Duo** - Unfold to see your list and details side by side, and your photos pinned on the map beside it
 ✓ **Smart Organization** - Separate views for upcoming reminders and past events
 ✓ **Swipe to Delete** - Quick removal with familiar iOS gesture
-✓ **Privacy First** - All data stored locally and synced via your private iCloud account
+✓ **Privacy First** - Location history never leaves your device; reminders sync via your private iCloud account
 ✓ **Home Screen Widget** - See your next reminder at a glance
 ✓ **Automatic Sync** - Seamlessly synced across all your devices
 ✓ **Customizable Display** - Toggle which data types appear in your reminders
@@ -134,8 +136,10 @@ Features in this release:
 • Swipe left to delete reminders with familiar iOS gesture
 • View photos from your library on reflection dates
 • See calendar events from corresponding past dates
-• Explore location history with interactive maps
-• Catch up on the news from that day, with links to the original articles
+• Explore location history on a full-screen map with route playback, satellite view and Look Around
+• Catch up on the news from that day, tailored to your interests, with links to the original articles
+• Holidays and trips: set a date range and flip through every day afterwards
+• iPhone Duo: side-by-side list and detail, and geotagged photos on the map when unfolded
 • Separate views for upcoming reminders and past events
 • Home screen widget for quick access
 • iCloud sync across all your devices
@@ -175,7 +179,7 @@ The app requests several permissions that are core to its reflection feature:
    - Not modified or copied
    - Helps provide context about past schedules
 
-4. **CloudKit** - Private iCloud sync for reminders and location history
+4. **CloudKit** - Private iCloud sync for reminders (location history stays on the device)
    - No data leaves user's iCloud account
    - Standard Apple encryption
 
@@ -228,9 +232,9 @@ Thank you!
 - Shows 2-4 photos
 - Caption: "See Photos from Your Past"
 
-**Screenshot 3: Detail View - Map**
-- Location map showing movement history
-- Multiple points and path
+**Screenshot 3: Expanded Map**
+- Full-screen map with the day's route, timeline and a place name
+- On iPhone Duo unfolded: photo gallery beside the map with photo pins
 - Caption: "Remember Where You Were"
 
 **Screenshot 4: Detail View - Calendar**
@@ -238,10 +242,15 @@ Thank you!
 - 2-3 events shown
 - Caption: "Review Past Calendar Events"
 
-**Screenshot 5: Historical Events**
-- On This Day section
-- 2-3 historical events
-- Caption: "Discover What Happened in History"
+**Screenshot 5: News on This Day**
+- News digest with national and world stories
+- 3-4 story cards with source links
+- Caption: "See What Was in the News"
+
+**Screenshot 5b: A Holiday in History**
+- Multi-day reminder with the day flipper ("Day 3 of 8")
+- Photos and map for that day
+- Caption: "Relive Every Day of Your Trip"
 
 **Screenshot 6: Settings & Customization**
 - Color picker or settings screen

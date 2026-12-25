@@ -1,6 +1,6 @@
 # Privacy Policy for Days To Go
 
-**Last Updated:** December 7, 2025
+**Last Updated:** December 25, 2026
 
 ## Introduction
 
@@ -23,7 +23,9 @@ Days To Go ("we", "our", or "the app") is committed to protecting your privacy. 
 
 **Why we collect it:** To build a location history so you can see where you were on reflection dates when viewing reminders. This helps provide context about your past activities.
 
-**How long we keep it:** Location data is stored locally on your device and via your private iCloud account for 90 days. Data older than 90 days is automatically deleted.
+**How long we keep it:** Location data is stored only on your device (it is not synced to iCloud) for 90 days. Data older than 90 days is automatically deleted.
+
+**Maps:** When you open the full map of a day, the app shows your route on Apple Maps. To show the name of a place on the timeline and Look Around imagery, the app sends the coordinates of the point you select to Apple. Apple's privacy policy applies: https://www.apple.com/legal/privacy/
 
 **Frequency:** The app records your location approximately every 20 meters of movement and always records your first location each day.
 
@@ -35,7 +37,7 @@ Days To Go ("we", "our", or "the app") is committed to protecting your privacy. 
 
 **Why we collect it:** To show you photos from your past that correspond to the reflection dates of your reminders, helping you remember what you were doing.
 
-**How we use it:** Photos are displayed within the app only. We do not upload, copy, or modify your photos.
+**How we use it:** Photos are displayed within the app only. We do not upload, copy, or modify your photos. On the full map, the app reads the location stored in your photos (if any) to pin them on the map. This happens on your device only.
 
 ### 3. Calendar Events
 
@@ -76,7 +78,7 @@ Days To Go ("we", "our", or "the app") is committed to protecting your privacy. 
 
 ### 6. Display Preferences
 
-**What we collect:** Your preferences for which data types to display (Photos, Calendar Events, Historical Events, Location).
+**What we collect:** Your preferences for which data types to display (Photos, Calendar Events, News on This Day, Location), your map style, and your news digest settings (number of stories and the interests you type in).
 
 **How we collect it:** You configure these settings in the Display Options menu.
 
@@ -88,41 +90,41 @@ Days To Go ("we", "our", or "the app") is committed to protecting your privacy. 
 
 The following data is stored locally on your device:
 - Location history (last 90 days)
-- User preferences and settings
+- User profile information (name, country)
+- User preferences and settings, including news digest settings and interests
 - Display preferences
 - Calendar preferences
+- News summaries
 
 ### iCloud Storage (Private)
 
 The following data is synced to your private iCloud account:
-- Reminders (titles, dates, descriptions, colors)
-- User profile information (name, country)
-- Location history (last 90 days)
+- Reminders (titles, dates and date ranges, descriptions, colors, notification and repeat settings)
 
 **Important:** All data synced to iCloud is stored in your **private** iCloud account. We do not have access to your iCloud data. Your data is encrypted in transit and at rest using Apple's CloudKit encryption.
 
 ## Data Sharing
 
-**We do not share, sell, or transfer your data to any third parties.**
+**We do not sell your data.** We do not share it with third parties, except for the limited information sent to the optional services described under Third-Party Services below (DeepSeek, if you add an API key, and Apple Maps).
 
-- Location data: Stored only on your device and your private iCloud account
+- Location data: Stored only on your device
 - Photos: Only read from your library, never copied or uploaded
 - Calendar events: Only read from your device, never copied or uploaded
 - Reminders: Stored only in your private iCloud account
-- Profile information: Stored only on your device and your private iCloud account
+- Profile information: Stored only on your device (your country is used to choose news headlines)
 
 ## Third-Party Services
 
 ### Apple CloudKit
 
-We use Apple's CloudKit service to sync your data across your devices. CloudKit stores data in your private iCloud account. Apple's privacy policy applies to this service: https://www.apple.com/legal/privacy/
+We use Apple's CloudKit service to sync your reminders across your devices. CloudKit stores data in your private iCloud account. Apple's privacy policy applies to this service: https://www.apple.com/legal/privacy/
 
 ### News on This Day (GDELT, Wikipedia and DeepSeek)
 
 The optional "News on This Day" feature shows a summary of the news on a reminder's reflection day:
 
 - **GDELT Project and Wikipedia**: The app requests that day's news headlines from the GDELT Project's public API (filtered by the country in your profile) and Wikipedia's "Current events" page. These requests contain only the date and country code. No account or personal information is sent. Wikipedia's privacy policy: https://foundation.wikimedia.org/wiki/Privacy_policy
-- **DeepSeek**: If you add your own DeepSeek API key in Settings, the app sends DeepSeek the date, your profile country and the news headlines so it can write a summary. Your name, reminders, photos, calendar events and location are never sent. Requests are made with your API key and are subject to DeepSeek's privacy policy: https://platform.deepseek.com
+- **DeepSeek**: If you add your own DeepSeek API key in Settings, the app sends DeepSeek the date, your profile country, the news headlines, the number of stories you chose and any interests you have typed in Settings → DeepSeek → News Digest, so it can write a summary. Only enter interests you are happy to share with DeepSeek. Your name, reminders, photos, calendar events and location are never sent. Requests are made with your API key and are subject to DeepSeek's privacy policy: https://platform.deepseek.com
 - Your API key is stored in the device Keychain and is not synced to iCloud. Summaries are stored only on your device, and you can delete them in Settings → AI → DeepSeek.
 
 **No analytics or tracking services:** We do not use Google Analytics, Facebook SDK, or any other third-party analytics or tracking services.
@@ -136,7 +138,7 @@ You have full control over your data:
 - **View your data:** All your data is accessible within the app
 - **Delete reminders:** Swipe to delete any reminder at any time
 - **Delete location history:** Automatically deleted after 90 days, or uninstall the app
-- **Disable features:** Toggle off Photos, Calendar, Historical Events, or Location in Display Options
+- **Disable features:** Toggle off Photos, Calendar, News on This Day, or Location in Display Options
 - **Revoke permissions:** Disable location, photo, or calendar access in iOS Settings at any time
 - **Delete all data:** Uninstalling the app deletes all local data. iCloud data can be removed by disabling iCloud for the app in iOS Settings
 
@@ -182,6 +184,7 @@ Your continued use of the app after changes indicates acceptance of the updated 
 - **Location history:** Automatically deleted after 90 days
 - **User profile:** Retained until you uninstall the app
 - **Preferences:** Retained until you uninstall the app
+- **News summaries:** Retained on your device until you clear them in Settings → DeepSeek or uninstall the app
 
 ## Contact Us
 
@@ -199,20 +202,20 @@ By using Days To Go, you consent to this Privacy Policy and agree to its terms.
 ## Summary
 
 **What data we collect:**
-- ✓ Location (background tracking, 90-day retention)
+- ✓ Location (background tracking, stored on device only, 90-day retention)
 - ✓ Photos (read-only, not copied)
 - ✓ Calendar events (read-only, not modified)
 - ✓ Reminders (your created content)
 - ✓ Profile (name, country)
-- ✓ Preferences (display settings)
+- ✓ Preferences (display settings, news digest settings and interests)
 
 **How we use it:**
-- To display relevant photos, calendar events, and location history on reflection dates
+- To display relevant photos, calendar events, news and location history on reflection dates and each day of a trip
 - To sync your reminders across your devices via iCloud
 - To personalize your experience
 
 **Who we share it with:**
-- No one. All data stays on your device and your private iCloud account.
+- No one, except: if you add a DeepSeek API key, the date, your country, news headlines and your news interests are sent to DeepSeek to write the news summary; and coordinates you select on the full map are sent to Apple for place names and Look Around. Everything else stays on your device and your private iCloud account.
 
 **Your rights:**
 - Delete data anytime

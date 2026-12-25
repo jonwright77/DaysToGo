@@ -164,6 +164,14 @@ All preparation tasks have been completed successfully, plus additional feature 
   - [ ] Declare Calendar access
   - [ ] Declare User Content (reminders)
   - [ ] Declare Name collection
+  - [ ] Declare data sent to DeepSeek when the user adds an API key (country, news interests as "Other User Content"), not linked to identity, not used for tracking
+
+- [ ] **CloudKit Schema (December 2026 changes)**
+  - [ ] Deploy the Development schema to Production in the CloudKit Console: the `Reminder` record type has a new `endDate` field for multi-day reminders
+  - [ ] Check that reminders with a date range sync between two devices on a TestFlight build
+
+- [ ] **Unit Tests**
+  - [ ] Fix the `DaysToGoTests` target (it doesn't compile: test files can't find `Reminder`) and run the suite, including `LocationDayStoreTests`
 
 - [ ] **Archive & Upload**
   - [ ] Select "Any iOS Device (arm64)" in Xcode
@@ -179,6 +187,10 @@ All preparation tasks have been completed successfully, plus additional feature 
   - [ ] Submit for review
 
 ### Testing Before Submission (Recommended)
+
+- [ ] Upgrade from a build with the old `locations.json` and check past days' maps still show (history is migrated to per-day files on first launch)
+- [ ] Create a holiday reminder spanning past days and flip through each day in History
+- [ ] On iPhone Duo: open the full map unfolded and check photo pins and the gallery; folded, check the map alone
 
 - [ ] Test on real device (not just simulator)
 - [ ] Test all permission flows

@@ -1900,6 +1900,47 @@ Both high-priority Functionality items from Phase 15 were implemented together a
 
 ---
 
+## Completed (Phase 15e) — News Digest Settings
+
+1. **Story Count and Interests for the News Digest**
+   - **Status**: ✅ Completed (December 2026)
+   - **Summary**: Settings → DeepSeek → News Digest lets the user choose the number of stories (3–15, default 6) and describe their interests. Both are passed to the prompt; interests are prioritised without inventing stories.
+   - **Implementation Details**: `NewsPreferences` (UserDefaults `newsStoryCount`, `newsInterests`); `DeepSeekNewsService.userPrompt` takes `storyCount` and `interests`; `NewsSummaryCache` keys include a settings fingerprint (FNV-1a hash) so a change produces a fresh digest; `max_tokens` scales with the story count.
+
+---
+
+## Completed (Phase 15f) — Expanded Map and Location History
+
+1. **Expanded Map**
+   - **Status**: ✅ Completed (December 2026)
+   - **Summary**: The map card opens a full-screen `ExpandedMapView` with map styles, compass, scale, 3D pitch, fit-route, and a timeline that scrubs or plays back through the day with place names (CLGeocoder) and Look Around. On a wide window (iPhone Duo unfolded) the day's geotagged photos (`GeoPhotoService`) show as map pins and in a gallery, linked to the timeline.
+   - **Files**: `ExpandedMapView.swift`, `LocationMapView.swift` (`DayRoute`, preview card, zoom transition), `Services/GeoPhotoService.swift`
+
+2. **More Location Points and Per-Day Storage**
+   - **Status**: ✅ Completed (December 2026)
+   - **Summary**: `fetchLocations` returned only the first 50 points of a day; it now returns up to 1000, thinned evenly (`LocationService.evenlySampled`). Storage moved from one `locations.json` rewritten on every update to `LocationDayStore`: one file per day, buffered writes (25 points / 60 s / app backgrounded), automatic migration of the old file, and 90-day pruning by day file.
+   - **Testing**: `DaysToGoTests/ServiceTests/LocationDayStoreTests.swift` (migration, buffering, flushing, pruning, sampling). Verified by compiling the store standalone, since the test target doesn't currently build.
+
+---
+
+## Completed (Phase 15g) — Multi-Day Reminders (Holidays)
+
+1. **Date Ranges with a Day-by-Day History**
+   - **Status**: ✅ Completed (December 2026)
+   - **Priority**: High
+   - **Summary**: Reminders can have an optional end date. Upcoming trips count down to the first day as before; a trip in progress stays in Reminders as "Day N of M" (also on the widget) and moves to History once its last day has passed. For trips that have started or finished, the detail view has a day flipper (arrows, day strip, swipe) and loads photos, calendar, news and map for the selected day.
+   - **Implementation Details**:
+     - `Reminder.endDate` (Codable + CloudKit `endDate`) and helpers: `startDay`, `endDay`, `isMultiDay`, `dayCount`, `days`, `elapsedDays`, `daysUntilEnd`, `isPast`, `isInProgress`, `currentDayNumber`, `dateRangeText`, `shifted(byYears:)`
+     - `ReminderListViewModel` splits on `isPast`; History sorted by end date
+     - `ReminderDetailViewModel.browsableDays` / `selectedDayIndex` / `selectDay(_:)`; loads drop results for a day the user has left
+     - `ReminderDetailView`: multi-day header, `DayFlipper`, push transition between days, swipe gesture
+     - `ReminderFormView`: "Multiple days" toggle and end date (not before the start)
+     - Recurring reminders shift the whole range by a year
+   - **Release note**: Deploy the CloudKit schema (new `endDate` field) to Production before shipping.
+   - **Possible follow-ups**: Trip overview across all days (combined map, photo count per day in the day strip); notifications for the last day of a trip.
+
+---
+
 ## Phase 15 Remaining — Future Improvements
 
 The following items from the May 2026 review session are not yet started. They are grouped by category and prioritised within each group.
@@ -1973,5 +2014,14 @@ The following items from the May 2026 review session are not yet started. They a
 11. **Countdown Progress Ring on Tiles**
     - **Priority**: Low
     - **Rationale**: A thin circular arc overlaid on a tile corner could show how far through the total countdown period the user is, giving instant visual context beyond the raw number. Requires knowing a "start date" for the reminder.
-    - **Notes**: This feature depends on adding a `createdAt` or user-specified `startDate` to the `Reminder` model, which is a data model change. Worth revisiting once recurring reminders are implemented.
+    - **Notes**: This feature depends on adding a `createdAt` or user-specified `startDate` to the `Reminder` model, which is a data model change. Worth revisiting once recurring reminders are implemented. (Multi-day reminders added `endDate`, but that is the end of the event, not the start of the countdown.)
     - **Files to change**: `DaysToGoKit/Reminder.swift`, `ReminderTile.swift`
+
+### Maintenance
+
+12. **Fix the Unit Test Target**
+    - **Priority**: High
+    - **Rationale**: `DaysToGoTests` doesn't compile (`ReminderDetailViewModelTests.swift`: "cannot find type 'Reminder' in scope"), so no unit tests run, including the new `LocationDayStoreTests`.
+    - **Proposed Scope**: Add the missing `import DaysToGoKit` to the affected test files, update mocks for the current protocols, and run the suite on the iPhone Duo simulator.
+    - **Files to change**: `DaysToGoTests/**`
+
