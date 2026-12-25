@@ -2,7 +2,8 @@
 //  DeepSeekSettingsView.swift
 //  DaysToGo
 //
-//  Lets the user add, test and remove their DeepSeek API key, and clear stored summaries.
+//  Lets the user add, test and remove their DeepSeek API key, choose how many stories
+//  the digest has and what they're interested in, and clear stored summaries.
 //
 
 import SwiftUI
@@ -14,6 +15,8 @@ struct DeepSeekSettingsView: View {
     @State private var isTesting = false
     @State private var storedCount = 0
     @State private var confirmingClear = false
+    @AppStorage(NewsPreferences.storyCountKey) private var storyCount = NewsPreferences.defaultStoryCount
+    @AppStorage(NewsPreferences.interestsKey) private var interests = ""
 
     private let cache = (ServiceContainer.shared.newsService as? DeepSeekNewsService)?.cache
 
@@ -73,6 +76,24 @@ struct DeepSeekSettingsView: View {
                 Text("API Key")
             } footer: {
                 Text("Used to summarise real news stories from each reminder’s reflection day (found via GDELT and Wikipedia), prioritising the country in your profile. Get a key at platform.deepseek.com. The key is stored securely in the Keychain on this device only.")
+            }
+
+            Section {
+                Stepper(value: $storyCount, in: NewsPreferences.storyCountRange) {
+                    LabeledContent("Number of stories", value: "\(storyCount)")
+                }
+
+                TextField("e.g. football, space, technology, climate", text: $interests, axis: .vertical)
+                    .lineLimit(3...6)
+                    .onChange(of: interests) { _, newValue in
+                        if newValue.count > NewsPreferences.maxInterestsLength {
+                            interests = String(newValue.prefix(NewsPreferences.maxInterestsLength))
+                        }
+                    }
+            } header: {
+                Text("News Digest")
+            } footer: {
+                Text("Your interests are passed to DeepSeek so matching stories are given priority, alongside the day's biggest news. Changing these settings creates a new summary the next time you open a reminder.")
             }
 
             Section {

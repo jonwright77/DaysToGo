@@ -44,6 +44,40 @@ enum DeepSeekError: LocalizedError {
     }
 }
 
+// MARK: - Preferences
+
+/// User choices for the news digest, stored in UserDefaults.
+enum NewsPreferences {
+    static let storyCountKey = "newsStoryCount"
+    static let interestsKey = "newsInterests"
+    static let defaultStoryCount = 6
+    static let storyCountRange = 3...15
+    static let maxInterestsLength = 500
+
+    static var storyCount: Int {
+        let saved = UserDefaults.standard.object(forKey: storyCountKey) as? Int ?? defaultStoryCount
+        return min(max(saved, storyCountRange.lowerBound), storyCountRange.upperBound)
+    }
+
+    static var interests: String {
+        let raw = UserDefaults.standard.string(forKey: interestsKey) ?? ""
+        return String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(maxInterestsLength))
+    }
+
+    /// Distinguishes stored summaries made with different settings, so changing
+    /// them produces a fresh digest instead of showing an old one.
+    static func cacheVariant(storyCount: Int, interests: String) -> String {
+        let normalised = interests.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        // FNV-1a: stable across launches, unlike Hasher.
+        var hash: UInt64 = 0xcbf29ce484222325
+        for byte in normalised.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x100000001b3
+        }
+        return "n\(storyCount)-\(String(hash, radix: 16))"
+    }
+}
+
 // MARK: - Cache
 
 /// Stores summaries as JSON in Application Support, keyed by day + country.
@@ -60,17 +94,17 @@ actor NewsSummaryCache {
         }
     }
 
-    static func key(day: String, country: String) -> String {
-        "\(day)|\(country.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
+    static func key(day: String, country: String, variant: String) -> String {
+        "\(day)|\(country.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())|\(variant)"
     }
 
-    func get(day: String, country: String) -> NewsSummary? {
-        load()[Self.key(day: day, country: country)]
+    func get(day: String, country: String, variant: String) -> NewsSummary? {
+        load()[Self.key(day: day, country: country, variant: variant)]
     }
 
-    func set(_ summary: NewsSummary) {
+    func set(_ summary: NewsSummary, variant: String) {
         var all = load()
-        all[Self.key(day: summary.day, country: summary.country)] = summary
+        all[Self.key(day: summary.day, country: summary.country, variant: variant)] = summary
         entries = all
         save(all)
     }
@@ -112,28 +146,37 @@ final class DeepSeekNewsService: NewsSummaryFetching {
     private let session: URLSession
     private let sourceService: NewsSourceService
     private let apiKeyProvider: () -> String?
+    private let preferencesProvider: () -> (storyCount: Int, interests: String)
 
     init(
         cache: NewsSummaryCache = NewsSummaryCache(),
         session: URLSession = .shared,
         sourceService: NewsSourceService = NewsSourceService(),
-        apiKeyProvider: @escaping () -> String? = { DeepSeekKeyStore.apiKey }
+        apiKeyProvider: @escaping () -> String? = { DeepSeekKeyStore.apiKey },
+        preferencesProvider: @escaping () -> (storyCount: Int, interests: String) = {
+            (NewsPreferences.storyCount, NewsPreferences.interests)
+        }
     ) {
         self.cache = cache
         self.session = session
         self.sourceService = sourceService
         self.apiKeyProvider = apiKeyProvider
+        self.preferencesProvider = preferencesProvider
     }
 
     var isConfigured: Bool { apiKeyProvider() != nil }
 
     func cachedSummary(for date: Date, country: String) async -> NewsSummary? {
-        await cache.get(day: NewsSummary.dayKey(for: date), country: country)
+        let prefs = preferencesProvider()
+        let variant = NewsPreferences.cacheVariant(storyCount: prefs.storyCount, interests: prefs.interests)
+        return await cache.get(day: NewsSummary.dayKey(for: date), country: country, variant: variant)
     }
 
     func summary(for date: Date, country: String, forceRefresh: Bool) async throws -> NewsSummary {
         let day = NewsSummary.dayKey(for: date)
-        if !forceRefresh, let cached = await cache.get(day: day, country: country) {
+        let prefs = preferencesProvider()
+        let variant = NewsPreferences.cacheVariant(storyCount: prefs.storyCount, interests: prefs.interests)
+        if !forceRefresh, let cached = await cache.get(day: day, country: country, variant: variant) {
             return cached
         }
         guard Calendar.current.startOfDay(for: date) < Calendar.current.startOfDay(for: Date()) else {
@@ -157,7 +200,14 @@ final class DeepSeekNewsService: NewsSummaryFetching {
         }
 
         // 2. Ask DeepSeek to summarise only those stories.
-        let reply = try await requestSummary(date: date, country: country, sources: sources, apiKey: apiKey)
+        let reply = try await requestSummary(
+            date: date,
+            country: country,
+            sources: sources,
+            storyCount: prefs.storyCount,
+            interests: prefs.interests,
+            apiKey: apiKey
+        )
         let validIDs = Set(sources.map(\.id))
         let items = reply.items.compactMap { item -> NewsSummary.Item? in
             let headline = item.headline.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -181,14 +231,21 @@ final class DeepSeekNewsService: NewsSummaryFetching {
             note: reply.note?.isEmpty == false ? reply.note : nil,
             model: Self.model
         )
-        await cache.set(summary)
+        await cache.set(summary, variant: variant)
         AppLogger.general.info("Generated news summary for \(day) from \(found.local.count) local and \(found.world.count) world stories")
         return summary
     }
 
     // MARK: Request
 
-    private func requestSummary(date: Date, country: String, sources: [NewsSummary.Source], apiKey: String) async throws -> SummaryReply {
+    private func requestSummary(
+        date: Date,
+        country: String,
+        sources: [NewsSummary.Source],
+        storyCount: Int,
+        interests: String,
+        apiKey: String
+    ) async throws -> SummaryReply {
         var request = URLRequest(url: Self.endpoint)
         request.httpMethod = "POST"
         request.timeoutInterval = 120
@@ -198,10 +255,16 @@ final class DeepSeekNewsService: NewsSummaryFetching {
             model: Self.model,
             messages: [
                 .init(role: "system", content: Self.systemPrompt),
-                .init(role: "user", content: Self.userPrompt(date: date, country: country, sources: sources))
+                .init(role: "user", content: Self.userPrompt(
+                    date: date,
+                    country: country,
+                    sources: sources,
+                    storyCount: storyCount,
+                    interests: interests
+                ))
             ],
             temperature: 0.2,
-            max_tokens: 1500,
+            max_tokens: max(1500, storyCount * 250),
             stream: false,
             response_format: .init(type: "json_object")
         ))
@@ -254,7 +317,13 @@ final class DeepSeekNewsService: NewsSummaryFetching {
     headlines are in another language. Respond with JSON only.
     """
 
-    static func userPrompt(date: Date, country: String, sources: [NewsSummary.Source]) -> String {
+    static func userPrompt(
+        date: Date,
+        country: String,
+        sources: [NewsSummary.Source],
+        storyCount: Int = NewsPreferences.defaultStoryCount,
+        interests: String = ""
+    ) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_GB")
         formatter.dateFormat = "EEEE d MMMM yyyy"
@@ -262,13 +331,25 @@ final class DeepSeekNewsService: NewsSummaryFetching {
         let trimmed = country.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasLocal = sources.contains { $0.isLocal }
 
-        let focus: String
+        let count = min(max(storyCount, NewsPreferences.storyCountRange.lowerBound), NewsPreferences.storyCountRange.upperBound)
+        let localCount = max(1, Int((Double(count) * 0.6).rounded()))
+        let worldCount = max(1, count - localCount)
+
+        var focus: String
         if !trimmed.isEmpty && trimmed != "Other" {
             focus = hasLocal
-                ? "The reader lives in \(trimmed). Start with the 3 to 5 biggest stories from \(trimmed) (LOCAL headlines, or WORLD headlines about \(trimmed)), then add the 2 or 3 most significant WORLD stories."
-                : "The reader lives in \(trimmed). Put any WORLD stories about \(trimmed) first, then the most significant world stories."
+                ? "Write exactly \(count) stories. The reader lives in \(trimmed). Start with about \(localCount) of the biggest stories from \(trimmed) (LOCAL headlines, or WORLD headlines about \(trimmed)), then add about \(worldCount) of the most significant WORLD stories."
+                : "Write exactly \(count) stories. The reader lives in \(trimmed). Put any WORLD stories about \(trimmed) first, then the most significant world stories."
         } else {
-            focus = "Pick the 5 to 7 most significant world stories."
+            focus = "Write exactly \(count) stories, picking the most significant world stories."
+        }
+        focus += " If there are not enough distinct stories, write fewer rather than padding or splitting one story."
+
+        let cleanInterests = interests
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanInterests.isEmpty {
+            focus += "\n\nThe reader's interests: \"\(cleanInterests)\". Give priority to headlines that match these interests and include them where the headlines support it, but still cover the day's most significant news. Never invent stories to fit the interests."
         }
 
         let list = sources.map { source in
