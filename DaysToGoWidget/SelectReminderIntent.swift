@@ -40,7 +40,7 @@ struct ReminderEntityQuery: EntityQuery {
               let all = try? JSONDecoder().decode([Reminder].self, from: data) else {
             return []
         }
-        return all.filter { $0.daysRemaining >= 0 }.sorted { $0.date < $1.date }
+        return all.filter { !$0.isPast }.sorted { $0.date < $1.date }
     }
 }
 

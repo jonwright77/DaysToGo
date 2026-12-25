@@ -10,6 +10,8 @@ import DaysToGoKit
 struct ReminderFormView: View {
     @Binding var title: String
     @Binding var date: Date
+    @Binding var isMultiDay: Bool
+    @Binding var endDate: Date
     @Binding var description: String
     @Binding var selectedColor: PastelColor
     @Binding var notificationsEnabled: Bool
@@ -22,8 +24,27 @@ struct ReminderFormView: View {
                 TextField("Enter reminder title", text: $title)
             }
 
-            Section(header: Text("Date")) {
-                DatePicker("Select date", selection: $date, displayedComponents: .date)
+            Section {
+                Toggle("Multiple days", isOn: $isMultiDay.animation())
+                DatePicker(isMultiDay ? "Start date" : "Select date", selection: $date, displayedComponents: .date)
+                if isMultiDay {
+                    DatePicker("End date", selection: $endDate, in: date..., displayedComponents: .date)
+                }
+            } header: {
+                Text("Date")
+            } footer: {
+                if isMultiDay {
+                    let days = (Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: date), to: Calendar.current.startOfDay(for: endDate)).day ?? 0) + 1
+                    Text("\(max(days, 1)) days. The countdown is to the first day; afterwards History lets you flip through every day.")
+                }
+            }
+            .onChange(of: date) { _, newDate in
+                if endDate < newDate { endDate = newDate }
+            }
+            .onChange(of: isMultiDay) { _, multi in
+                if multi && Calendar.current.startOfDay(for: endDate) <= Calendar.current.startOfDay(for: date) {
+                    endDate = Calendar.current.date(byAdding: .day, value: 6, to: date) ?? date
+                }
             }
 
             Section(header: Text("Details")) {

@@ -38,7 +38,7 @@ struct IntentProvider: AppIntentTimelineProvider {
             return nil
         }
 
-        let upcoming = all.filter { $0.daysRemaining >= 0 }.sorted { $0.date < $1.date }
+        let upcoming = all.filter { !$0.isPast }.sorted { $0.date < $1.date }
 
         // Use the pinned reminder if it is still upcoming; otherwise fall back.
         if let pinnedID = configuration.reminder?.id,
@@ -68,7 +68,14 @@ struct DaysToGoWidgetEntryView: View {
 
                 Spacer()
 
-                if reminder.daysRemaining == 0 {
+                if let day = reminder.currentDayNumber {
+                    Text("Day \(day)")
+                        .font(.system(size: 40, weight: .bold))
+                        .foregroundColor(.black)
+                    Text("of \(reminder.dayCount)")
+                        .font(.headline)
+                        .foregroundColor(.black)
+                } else if reminder.daysRemaining == 0 {
                     Text("Today")
                         .font(.system(size: 40, weight: .bold))
                         .foregroundColor(.black)

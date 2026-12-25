@@ -19,6 +19,9 @@ struct ReminderTile: View {
             return .clear
         }
 
+        if reminder.isPast { return .red }
+        if reminder.isInProgress { return .yellow }
+
         switch reminder.daysRemaining {
         case ..<0:
             return .red
@@ -32,6 +35,13 @@ struct ReminderTile: View {
     }
 
     var daysText: String {
+        if let day = reminder.currentDayNumber {
+            return "Day \(day) of \(reminder.dayCount)"
+        }
+        if reminder.isPast && reminder.isMultiDay {
+            let daysAgo = abs(reminder.daysUntilEnd)
+            return "\(reminder.dayCount) days · ended \(daysAgo) day\(daysAgo == 1 ? "" : "s") ago"
+        }
         if reminder.daysRemaining == 0 {
             return "Today"
         } else if reminder.daysRemaining < 0 {
@@ -50,8 +60,9 @@ struct ReminderTile: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
 
-            Text(reminder.date.formatted(.dateTime.weekday(.wide).day().month(.wide).year()))
+            Text(reminder.dateRangeText)
                 .font(.headline)
+                .multilineTextAlignment(.center)
                 .foregroundColor(.black)
 
             Text(daysText)
@@ -69,6 +80,6 @@ struct ReminderTile: View {
         .cornerRadius(12)
         .shadow(radius: 2)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(reminder.title), \(reminder.date.formatted(date: .long, time: .omitted)), \(daysText)")
+        .accessibilityLabel("\(reminder.title), \(reminder.dateRangeText), \(daysText)")
     }
 }

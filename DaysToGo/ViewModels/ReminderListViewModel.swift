@@ -23,14 +23,14 @@ class ReminderListViewModel: ObservableObject {
     private let reminderStore: any ReminderStoring
     private var cancellables = Set<AnyCancellable>()
 
-    /// Reminders for today and future dates (daysRemaining >= 0)
+    /// Reminders that haven't finished: upcoming, today, or multi-day ones in progress.
     var futureReminders: [Reminder] {
-        reminders.filter { $0.daysRemaining >= 0 }.sorted { $0.date < $1.date }
+        reminders.filter { !$0.isPast }.sorted { $0.date < $1.date }
     }
 
-    /// Reminders for past dates (daysRemaining < 0)
+    /// Reminders whose last day has passed, most recent first.
     var pastReminders: [Reminder] {
-        reminders.filter { $0.daysRemaining < 0 }.sorted { $0.date > $1.date }
+        reminders.filter { $0.isPast }.sorted { $0.endDay > $1.endDay }
     }
 
     /// Returns the appropriate list based on selected view

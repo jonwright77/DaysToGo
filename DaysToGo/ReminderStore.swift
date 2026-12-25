@@ -222,22 +222,24 @@ class ReminderStore: ReminderStoring, ObservableObject {
         let cal = Calendar.current
         var toAdd: [Reminder] = []
 
-        for reminder in reminders where reminder.repeatsAnnually && reminder.daysRemaining < 0 {
-            guard let nextDate = cal.date(byAdding: .year, value: 1, to: reminder.date) else { continue }
+        for reminder in reminders where reminder.repeatsAnnually && reminder.isPast {
+            guard let next = reminder.shifted(byYears: 1) else { continue }
+            let nextDate = next.date
             let nextDay = cal.startOfDay(for: nextDate)
             let alreadyExists = reminders.contains { cal.startOfDay(for: $0.date) == nextDay && $0.title == reminder.title }
             guard !alreadyExists else { continue }
 
-            let next = Reminder(
+            let nextReminder = Reminder(
                 title: reminder.title,
                 date: nextDate,
+                endDate: next.endDate,
                 description: reminder.description,
                 backgroundColor: reminder.backgroundColor,
                 notificationsEnabled: reminder.notificationsEnabled,
                 notifyDaysBefore: reminder.notifyDaysBefore,
                 repeatsAnnually: true
             )
-            toAdd.append(next)
+            toAdd.append(nextReminder)
             AppLogger.general.info("Recurring reminder '\(reminder.title)' rolled over to \(nextDate)")
         }
 

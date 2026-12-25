@@ -12,6 +12,8 @@ struct EditReminderView: View {
     @Binding var reminder: Reminder
     @State private var updatedTitle: String
     @State private var updatedDate: Date
+    @State private var updatedIsMultiDay: Bool
+    @State private var updatedEndDate: Date
     @State private var updatedDescription: String
     @State private var updatedSelectedColor: PastelColor
     @State private var updatedNotificationsEnabled: Bool
@@ -24,6 +26,8 @@ struct EditReminderView: View {
         self._reminder = reminder
         self._updatedTitle = State(initialValue: reminder.wrappedValue.title)
         self._updatedDate = State(initialValue: reminder.wrappedValue.date)
+        self._updatedIsMultiDay = State(initialValue: reminder.wrappedValue.isMultiDay)
+        self._updatedEndDate = State(initialValue: reminder.wrappedValue.endDate ?? reminder.wrappedValue.date)
         self._updatedDescription = State(initialValue: reminder.wrappedValue.description ?? "")
         self._updatedSelectedColor = State(initialValue: PastelColor(rawValue: reminder.wrappedValue.backgroundColor ?? "Pastel Gray") ?? .pastelGray)
         self._updatedNotificationsEnabled = State(initialValue: reminder.wrappedValue.notificationsEnabled)
@@ -37,6 +41,8 @@ struct EditReminderView: View {
             ReminderFormView(
                 title: $updatedTitle,
                 date: $updatedDate,
+                isMultiDay: $updatedIsMultiDay,
+                endDate: $updatedEndDate,
                 description: $updatedDescription,
                 selectedColor: $updatedSelectedColor,
                 notificationsEnabled: $updatedNotificationsEnabled,
@@ -50,6 +56,7 @@ struct EditReminderView: View {
                     Button("Save") {
                         reminder.title = updatedTitle
                         reminder.date = updatedDate
+                        reminder.endDate = AddReminderView.resolvedEndDate(isMultiDay: updatedIsMultiDay, start: updatedDate, end: updatedEndDate)
                         reminder.description = updatedDescription
                         reminder.backgroundColor = updatedSelectedColor.rawValue
                         reminder.notificationsEnabled = updatedNotificationsEnabled

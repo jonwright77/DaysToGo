@@ -7,10 +7,18 @@ import SwiftUI
 import DaysToGoKit
 
 struct AddReminderView: View {
+    /// The end date to save: nil unless it's really more than one day.
+    static func resolvedEndDate(isMultiDay: Bool, start: Date, end: Date) -> Date? {
+        guard isMultiDay, Calendar.current.startOfDay(for: end) > Calendar.current.startOfDay(for: start) else { return nil }
+        return end
+    }
+
     @Environment(\.dismiss) var dismiss
 
     @State private var title: String = ""
     @State private var date: Date = Date()
+    @State private var isMultiDay: Bool = false
+    @State private var endDate: Date = Date()
     @State private var description: String = ""
     @State private var selectedColor: PastelColor = .pastelGray
     @State private var notificationsEnabled: Bool = false
@@ -24,6 +32,8 @@ struct AddReminderView: View {
             ReminderFormView(
                 title: $title,
                 date: $date,
+                isMultiDay: $isMultiDay,
+                endDate: $endDate,
                 description: $description,
                 selectedColor: $selectedColor,
                 notificationsEnabled: $notificationsEnabled,
@@ -39,6 +49,7 @@ struct AddReminderView: View {
                             id: UUID(),
                             title: title,
                             date: date,
+                            endDate: Self.resolvedEndDate(isMultiDay: isMultiDay, start: date, end: endDate),
                             description: description,
                             backgroundColor: selectedColor.rawValue,
                             notificationsEnabled: notificationsEnabled,

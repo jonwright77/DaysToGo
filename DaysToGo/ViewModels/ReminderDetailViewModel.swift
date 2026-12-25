@@ -27,6 +27,8 @@ class ReminderDetailViewModel: ObservableObject {
     @Published var isLoadingNews = false
     @Published var isLoadingLocations = false
     @Published var alertError: AppError?
+    /// Which day of a multi-day reminder is shown (index into `browsableDays`).
+    @Published var selectedDayIndex: Int = 0
 
     private let reminderStore: any ReminderStoring
     private let photoService: any PhotoFetching
@@ -43,6 +45,10 @@ class ReminderDetailViewModel: ObservableObject {
     /// - For past reminders (History view): Uses the actual reminder date
     /// - For future/today reminders (Reminders view): Uses the reflection date
     var dateForDataFetching: Date? {
+        let days = browsableDays
+        if !days.isEmpty {
+            return days[min(max(selectedDayIndex, 0), days.count - 1)]
+        }
         if reminder.daysRemaining < 0 {
             // Past event - use the actual reminder date to show what happened on that day
             return reminder.date
@@ -50,6 +56,29 @@ class ReminderDetailViewModel: ObservableObject {
             // Future/today event - use the reflection date to show what happened on the corresponding past date
             return reminder.reflectionDate
         }
+    }
+
+    /// Days you can flip through: the days of a multi-day reminder that have
+    /// happened so far. Empty for single-day reminders and ones not yet started.
+    var browsableDays: [Date] {
+        guard reminder.isMultiDay, reminder.daysRemaining <= 0 else { return [] }
+        return reminder.elapsedDays
+    }
+
+    var isBrowsingDays: Bool { !browsableDays.isEmpty }
+
+    /// Finished trips open on the first day; trips in progress open on today.
+    private static func initialDayIndex(for reminder: Reminder) -> Int {
+        guard reminder.isMultiDay, reminder.daysRemaining <= 0 else { return 0 }
+        return reminder.isInProgress ? max(0, reminder.elapsedDays.count - 1) : 0
+    }
+
+    /// Moves to another day; returns false if `index` is out of range.
+    @discardableResult
+    func selectDay(_ index: Int) -> Bool {
+        guard browsableDays.indices.contains(index), index != selectedDayIndex else { return false }
+        selectedDayIndex = index
+        return true
     }
 
     /// Initializes the view model with explicit service dependencies.
@@ -70,6 +99,7 @@ class ReminderDetailViewModel: ObservableObject {
         countryProvider: @escaping @MainActor () -> String = { UserProfileStore.shared.profile.country }
     ) {
         self.reminder = reminder
+        self.selectedDayIndex = Self.initialDayIndex(for: reminder)
         self.reminderStore = reminderStore
         self.photoService = photoService
         self.calendarService = calendarService
@@ -134,9 +164,11 @@ class ReminderDetailViewModel: ObservableObject {
         if shouldReloadPhotos {
             Task {
                 isLoadingPhotos = true
-                defer { isLoadingPhotos = false }
+                defer { if isCurrent(fetchDate) { isLoadingPhotos = false } }
                 do {
-                    reflectionPhotos = try await photoService.fetchPhotos(from: fetchDate, maxCount: 4)
+                    let photos = try await photoService.fetchPhotos(from: fetchDate, maxCount: 4)
+                    guard isCurrent(fetchDate) else { return }
+                    reflectionPhotos = photos
                 } catch let error as AppError {
                     if self.alertError == nil {
                         self.alertError = error
@@ -152,13 +184,14 @@ class ReminderDetailViewModel: ObservableObject {
         if shouldReloadEvents {
             Task {
                 isLoadingEvents = true
-                defer { isLoadingEvents = false }
+                defer { if isCurrent(fetchDate) { isLoadingEvents = false } }
                 do {
                     let allCalendars = try await calendarService.fetchCalendars()
                     let enabledCalendars = allCalendars.filter {
                         calendarIDSet.contains($0.calendarIdentifier)
                     }
                     let events = try await calendarService.fetchEvents(from: fetchDate, in: enabledCalendars)
+                    guard isCurrent(fetchDate) else { return }
                     calendarEvents = events.map { CalendarEventViewModel(event: $0) }
                 } catch let error as AppError {
                     if self.alertError == nil {
@@ -179,9 +212,10 @@ class ReminderDetailViewModel: ObservableObject {
         if shouldReloadLocations {
             Task {
                 isLoadingLocations = true
-                defer { isLoadingLocations = false }
+                defer { if isCurrent(fetchDate) { isLoadingLocations = false } }
                 do {
                     let locations = try await locationService.fetchLocations(from: fetchDate, maxCount: 1000)
+                    guard isCurrent(fetchDate) else { return }
                     self.locationPoints = locations
                     AppLogger.general.info("Fetched \(locations.count) location points for fetch date")
                 } catch {
@@ -192,6 +226,11 @@ class ReminderDetailViewModel: ObservableObject {
         }
     }
     
+    /// False once the user has flipped to another day, so late results are dropped.
+    private func isCurrent(_ date: Date) -> Bool {
+        date == dateForDataFetching
+    }
+
     // MARK: - News Summary
 
     private var newsTask: Task<Void, Never>?
@@ -233,5 +272,6 @@ class ReminderDetailViewModel: ObservableObject {
     func updateReminder(_ updatedReminder: Reminder) {
         reminderStore.updateReminder(updatedReminder)
         self.reminder = updatedReminder
+        self.selectedDayIndex = Self.initialDayIndex(for: updatedReminder)
     }
 }
