@@ -1941,6 +1941,31 @@ Both high-priority Functionality items from Phase 15 were implemented together a
 
 ---
 
+## Completed (Phase 16) — UI Review Improvements
+
+A December 2026 UI review proposed changes to how the app looks and behaves while keeping all functionality. Three rounds are done:
+
+1. **Behaviour Polish**
+   - **Status**: ✅ Completed (December 2026)
+   - **Summary**: Edit/Delete in the detail toolbar with delete confirmation; 5-second Undo for swipe-delete (`ReminderListViewModel.pendingDeletion`); CloudKit delete fix for reminders loaded from disk; notification permission asked in context; location asked after onboarding; full-resolution photos with `ZoomablePhotoView`; consistent `SectionHeader`s and a single empty-sections line; haptics on day flips; no list chevrons (`NavigationStack` + `navigationDestination`); widget "days to go" label.
+
+2. **Then & Now**
+   - **Status**: ✅ Completed (December 2026)
+   - **Summary**: The detail view is split into a Now panel (`NowCard` countdown in the reminder's colour, `TimeMirror` timeline, details) and a Then panel (reflection date and how it was chosen, day flipper, the day's data). Stacked when narrow; side by side on wide windows. `DualScreenLayout.collapsesPrimary` lets the inner screen hide the list so the reminder fills it.
+
+3. **Countdown Tiles**
+   - **Status**: ✅ Completed (December 2026)
+   - **Summary**: `ReminderTile` hero / regular / compact styles chosen by urgency, large rounded counts (`CountdownParts`), gradients, status badges instead of borders, History tiles backed by a photo from the day (`TilePhotoLoader`), and a matching widget gradient.
+
+**Remaining ideas from the review** (not started):
+- **One timeline**: replace the Reminders/History switch with a single scrolling timeline and a "Today" line; trips shown as spans
+- **Scrapbook past**: polaroid photo stack, news as a newspaper front page for the date, a handwritten-style agenda, an animated route on the map card
+- **Trip contact sheet**: photo thumbnails in the day strip; a trip summary across all days
+- **Folded glance view**: the front screen opens on the next countdown with today's "then" photo
+- **Celebration** on the day itself (see item 10 below) and an "On this day" photo widget
+
+---
+
 ## Phase 15 Remaining — Future Improvements
 
 The following items from the May 2026 review session are not yet started. They are grouped by category and prioritised within each group.
@@ -1971,14 +1996,14 @@ The following items from the May 2026 review session are not yet started. They a
 
 ### Design & Aesthetics
 
-6. **Widget "Days" Label**
+6. **Widget "Days" Label** — ✅ Done in Phase 16 (December 2026)
    - **Priority**: High — quick win
    - **Rationale**: The widget shows a large number (e.g., `"5"`) with no unit. A user glancing at it cold cannot tell what it represents. A small `"days to go"` label beneath the count makes it self-explanatory.
    - **Proposed Scope**:
      - In `DaysToGoWidgetEntryView`, add a `Text("days to go")` label below the large number, styled in a smaller font. Omit the label when `daysRemaining == 0` (already shows `"Today"`).
    - **Files to change**: `DaysToGoWidget/DaysToGoWidget.swift`
 
-7. **Featured "Next Up" Hero Card**
+7. **Featured "Next Up" Hero Card** — ✅ Done in Phase 16 (December 2026)
    - **Priority**: Medium
    - **Rationale**: The flat uniform tile list gives equal visual weight to a reminder 180 days away and one happening tomorrow. Promoting the nearest upcoming reminder to a larger hero card at the top of the list creates a clear visual hierarchy and immediately answers "what's coming up soonest?"
    - **Proposed Scope**:
@@ -1987,7 +2012,7 @@ The following items from the May 2026 review session are not yet started. They a
      - Only show the hero card when there is at least one future reminder
    - **Files to change**: `ReminderListView.swift`, possibly a new `HeroReminderCard.swift` component
 
-8. **Edit & Delete Buttons in Toolbar (Detail View)**
+8. **Edit & Delete Buttons in Toolbar (Detail View)** — ✅ Done in Phase 16 (December 2026)
    - **Priority**: Medium — quick win
    - **Rationale**: The Edit and Delete buttons sit at the bottom of a scrollable `ScrollView` in `ReminderDetailView`. On reminders with lots of data (photos, history, map) users must scroll all the way down to find them. Moving them to the navigation toolbar follows iOS conventions and makes them always reachable.
    - **Proposed Scope**:
@@ -2022,6 +2047,6 @@ The following items from the May 2026 review session are not yet started. They a
 12. **Fix the Unit Test Target**
     - **Priority**: High
     - **Rationale**: `DaysToGoTests` doesn't compile (`ReminderDetailViewModelTests.swift`: "cannot find type 'Reminder' in scope"), so no unit tests run, including the new `LocationDayStoreTests`.
-    - **Proposed Scope**: Add the missing `import DaysToGoKit` to the affected test files, update mocks for the current protocols, and run the suite on the iPhone Duo simulator.
+    - **Proposed Scope**: Add the missing `import DaysToGoKit` to the affected test files, update mocks for the current protocols, and run the suite on the iPhone Duo simulator. Note that `ReminderListViewModel.deleteReminder` now defers the store delete by 5 seconds (Undo); tests should call `commitPendingDeletion()` before asserting.
     - **Files to change**: `DaysToGoTests/**`
 

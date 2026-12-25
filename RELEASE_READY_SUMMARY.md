@@ -191,6 +191,10 @@ All preparation tasks have been completed successfully, plus additional feature 
 - [ ] Upgrade from a build with the old `locations.json` and check past days' maps still show (history is migrated to per-day files on first launch)
 - [ ] Create a holiday reminder spanning past days and flip through each day in History
 - [ ] On iPhone Duo: open the full map unfolded and check photo pins and the gallery; folded, check the map alone
+- [ ] On iPhone Duo unfolded: tap "Fill Screen" on a reminder and check Now and Then side by side, then "Show List"
+- [ ] Swipe-delete a reminder, tap Undo; swipe-delete another, wait 5 seconds, pull to refresh and check it stays deleted
+- [ ] Fresh install: no notification prompt at launch; it appears when turning on "Notify me"
+- [ ] History tiles show a photo from the day when Photos access is granted, and colour only when it isn't
 
 - [ ] Test on real device (not just simulator)
 - [ ] Test all permission flows

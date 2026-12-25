@@ -41,11 +41,12 @@ Each reminder reveals four types of personal context:
 
 **FEATURES YOU'LL LOVE**
 
-✓ **Beautiful Reminders** - Customize with 12 pastel colors and optional descriptions
+✓ **Beautiful Reminders** - Bold countdowns on soft pastel gradients, with the next event front and centre and past events shown with a photo from the day
+✓ **Then & Now** - Every reminder shows your countdown beside the day in your past it mirrors
 ✓ **Holidays & Trips** - Give a reminder a date range, then flip through every day of the trip afterwards: photos, plans, news and the map for each day
 ✓ **Made for iPhone Duo** - Unfold to see your list and details side by side, and your photos pinned on the map beside it
 ✓ **Smart Organization** - Separate views for upcoming reminders and past events
-✓ **Swipe to Delete** - Quick removal with familiar iOS gesture
+✓ **Swipe to Delete** - Quick removal with familiar iOS gesture, with Undo if you change your mind
 ✓ **Privacy First** - Location history never leaves your device; reminders sync via your private iCloud account
 ✓ **Home Screen Widget** - See your next reminder at a glance
 ✓ **Automatic Sync** - Seamlessly synced across all your devices
@@ -133,7 +134,9 @@ Transform how you experience time by reflecting on your past as you count down t
 
 Features in this release:
 • Create customizable reminders with 12 beautiful pastel colors
-• Swipe left to delete reminders with familiar iOS gesture
+• Countdown tiles that put the next event first, and photo-backed history
+• Then & Now: your countdown beside the day in your past it mirrors
+• Swipe left to delete reminders, with Undo
 • View photos from your library on reflection dates
 • See calendar events from corresponding past dates
 • Explore location history on a full-screen map with route playback, satellite view and Look Around
@@ -223,14 +226,18 @@ Thank you!
 ## Screenshots Suggestions
 
 **Screenshot 1: Main List View**
-- Shows colorful reminder tiles
-- Mix of upcoming dates
-- Caption: "Beautiful Countdowns with Colored Backgrounds"
+- "Next up" hero tile with a big countdown, then regular and compact tiles
+- Badges such as "This week" and "Happening now"
+- Caption: "Every Countdown at a Glance"
 
-**Screenshot 2: Detail View - Photos**
-- Reminder detail with photo grid
-- Shows 2-4 photos
-- Caption: "See Photos from Your Past"
+**Screenshot 1b: History**
+- Past reminders backed by a photo from the day
+- Caption: "Your Past, in Pictures"
+
+**Screenshot 2: Then & Now**
+- Now card ("64 days to go") with the Then ── Today ── Event timeline
+- On iPhone Duo unfolded: Now on the left, the Then day's photos on the right
+- Caption: "See Where You Were, as Far Back as Your Event Is Ahead"
 
 **Screenshot 3: Expanded Map**
 - Full-screen map with the day's route, timeline and a place name
@@ -259,7 +266,7 @@ Thank you!
 
 **Screenshot 7: Widget**
 - Home screen showing widget
-- Widget displays next reminder
+- Widget displays next reminder with "days to go"
 - Caption: "Quick Access from Your Home Screen"
 
 ---
