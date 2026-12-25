@@ -546,45 +546,17 @@ private struct GalleryCell: View {
     }
 }
 
-/// Full-screen photo with pinch to zoom.
+/// Full-screen photo: shows the thumbnail at once, then the full-size image.
 private struct GeoPhotoViewer: View {
     let photo: GeoPhoto
 
-    @Environment(\.dismiss) private var dismiss
     @State private var image: UIImage?
-    @State private var zoom: CGFloat = 1
-    @State private var baseZoom: CGFloat = 1
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                Color.black.ignoresSafeArea()
-                Image(uiImage: image ?? photo.thumbnail)
-                    .resizable()
-                    .scaledToFit()
-                    .scaleEffect(zoom)
-                    .gesture(
-                        MagnifyGesture()
-                            .onChanged { zoom = max(1, min(5, baseZoom * $0.magnification)) }
-                            .onEnded { _ in baseZoom = zoom }
-                    )
-                    .onTapGesture(count: 2) {
-                        withAnimation {
-                            zoom = zoom > 1 ? 1 : 2.5
-                            baseZoom = zoom
-                        }
-                    }
-            }
-            .navigationTitle(photo.date?.formatted(date: .abbreviated, time: .shortened) ?? "Photo")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-        }
+        ZoomablePhotoView(
+            image: image ?? photo.thumbnail,
+            title: photo.date?.formatted(date: .abbreviated, time: .shortened) ?? "Photo"
+        )
         .task {
             let scale = UIScreen.main.scale
             let bounds = UIScreen.main.bounds.size

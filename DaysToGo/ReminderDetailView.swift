@@ -13,6 +13,7 @@ struct ReminderDetailView: View {
 
     @State private var showingEdit = false
     @State private var selectedImage: UIImage?
+    @State private var confirmingDelete = false
     /// Which side the next day slides in from.
     @State private var flipEdge: Edge = .trailing
 
@@ -109,28 +110,37 @@ struct ReminderDetailView: View {
                 daySections
                     .id(viewModel.dateForDataFetching)
                     .transition(.push(from: flipEdge))
-
-                Spacer()
-
-                HStack(spacing: 30) {
-                    Button("Edit") {
-                        showingEdit = true
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Edit reminder")
-
-                    Button("Delete") {
-                        viewModel.deleteReminder()
-                        dismiss()
-                    }
-                    .foregroundColor(.red)
-                    .accessibilityLabel("Delete reminder")
-                }
             }
             .padding()
         }
         .simultaneousGesture(daySwipe)
+        .sensoryFeedback(.selection, trigger: viewModel.selectedDayIndex)
         .navigationTitle("Reminder Details")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button("Edit") { showingEdit = true }
+                    .accessibilityLabel("Edit reminder")
+                Button(role: .destructive) {
+                    confirmingDelete = true
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+                .accessibilityLabel("Delete reminder")
+            }
+        }
+        .confirmationDialog(
+            "Delete “\(viewModel.reminder.title)”?",
+            isPresented: $confirmingDelete,
+            titleVisibility: .visible
+        ) {
+            Button("Delete Reminder", role: .destructive) {
+                viewModel.deleteReminder()
+                dismiss()
+            }
+        } message: {
+            Text("This removes it from all your devices.")
+        }
         .sheet(isPresented: Binding(
             get: { selectedImage != nil },
             set: { newValue in
@@ -140,16 +150,10 @@ struct ReminderDetailView: View {
             }
         )) {
             if let image = selectedImage {
-                ZStack {
-                    Color.black.ignoresSafeArea()
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .background(Color.black)
-                        .onTapGesture {
-                            selectedImage = nil
-                        }
-                }
+                ZoomablePhotoView(
+                    image: image,
+                    title: viewModel.dateForDataFetching?.formatted(date: .abbreviated, time: .omitted) ?? "Photo"
+                )
             }
         }
         .sheet(isPresented: $showingEdit) {
@@ -194,126 +198,142 @@ struct ReminderDetailView: View {
 
     // MARK: - Day data
 
-    /// Photos, calendar, news and map for the day being shown.
+    /// Photos, calendar, news and map for the day being shown. Sections with
+    /// nothing to show are folded into one line at the end.
     private var daySections: some View {
-        VStack(spacing: 24) {
-            // Photos Section
-            if displayPrefs.showPhotos {
-                Divider()
-
-                if viewModel.isLoadingPhotos {
-                    ProgressView()
-                        .padding()
-                } else if !viewModel.reflectionPhotos.isEmpty {
-                    LazyVGrid(columns: [GridItem(), GridItem()], spacing: 8) {
-                        ForEach(viewModel.reflectionPhotos, id: \.self) { image in
-                            Image(uiImage: image)
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                                .frame(width: 160, height: 160)
-                                .clipped()
-                                .cornerRadius(8)
-                                .onTapGesture {
-                                    selectedImage = image
-                                }
-                                .accessibilityElement(children: .ignore)
-                                .accessibilityLabel("Reflection photo")
-                        }
+        VStack(alignment: .leading, spacing: 28) {
+            if displayPrefs.showPhotos && (viewModel.isLoadingPhotos || !viewModel.reflectionPhotos.isEmpty) {
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionHeader(title: "Photos", systemImage: "photo.on.rectangle")
+                    if viewModel.isLoadingPhotos {
+                        loadingRow
+                    } else {
+                        photoGrid
                     }
-                    .padding(.top)
-                } else if let fetchDate = viewModel.dateForDataFetching {
-                    VStack {
-                        Image(systemName: "photo.on.rectangle.angled")
-                            .font(.largeTitle)
-                            .foregroundColor(.secondary)
-                        Text("No Photos on \(fetchDate.formatted(date: .long, time: .omitted))")
-                            .foregroundColor(.secondary)
-                    }
-                    .padding()
                 }
-
-                Divider()
             }
 
-            // Calendar Events Section
-            if displayPrefs.showCalendar {
-                if viewModel.isLoadingEvents {
-                    ProgressView()
-                        .padding()
-                } else if !viewModel.calendarEvents.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(viewModel.calendarEvents) { event in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(event.title)
-                                    .font(.headline)
-                                Text(event.time)
-                                    .font(.subheadline)
-                                    .foregroundColor(.secondary)
-                                Text(event.calendarName)
-                                    .font(.caption)
-                                    .foregroundColor(.gray)
-                            }
-                            .padding(8)
-                            .background(Color(.systemGray6))
-                            .cornerRadius(8)
-                            .accessibilityElement(children: .combine)
-                            .accessibilityLabel("\(event.title) at \(event.time) from \(event.calendarName) calendar")
-                        }
+            if displayPrefs.showCalendar && (viewModel.isLoadingEvents || !viewModel.calendarEvents.isEmpty) {
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionHeader(title: "Calendar", systemImage: "calendar")
+                    if viewModel.isLoadingEvents {
+                        loadingRow
+                    } else {
+                        calendarList
                     }
-                    .padding(.horizontal)
-                } else if let fetchDate = viewModel.dateForDataFetching {
-                    VStack {
-                        Image(systemName: "calendar.badge.exclamationmark")
-                            .font(.largeTitle)
-                            .foregroundColor(.secondary)
-                        Text("No Calendar Events for \(fetchDate.formatted(date: .long, time: .omitted))")
-                            .foregroundColor(.secondary)
-                    }
-                    .padding()
                 }
-
-                Divider()
             }
 
-            // News on This Day Section (DeepSeek summary)
             if displayPrefs.showOnThisDay {
                 NewsSummarySection(viewModel: viewModel)
-                    .padding(.horizontal)
-
-                Divider()
             }
 
-            // Location Map Section
-            if displayPrefs.showLocation {
-                if viewModel.isLoadingLocations {
-                    ProgressView()
-                        .padding()
-                } else if !viewModel.locationPoints.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("📍 Your Movements")
-                            .font(.headline)
-                            .padding(.horizontal)
-
+            if displayPrefs.showLocation && (viewModel.isLoadingLocations || !viewModel.locationPoints.isEmpty) {
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionHeader(title: "Your Movements", systemImage: "map")
+                    if viewModel.isLoadingLocations {
+                        loadingRow
+                    } else {
                         LocationMapView(locationPoints: viewModel.locationPoints, date: viewModel.dateForDataFetching)
-                            .padding(.horizontal)
                     }
-                } else if let fetchDate = viewModel.dateForDataFetching {
-                    VStack {
-                        Image(systemName: "map")
-                            .font(.largeTitle)
-                            .foregroundColor(.secondary)
-                        Text("No Location Data for \(fetchDate.formatted(date: .long, time: .omitted))")
-                            .foregroundColor(.secondary)
-                        Text("Location tracking builds history over time")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .padding()
                 }
             }
 
+            if let summary = emptySectionsSummary {
+                emptySummaryRow(summary)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var loadingRow: some View {
+        ProgressView()
+            .frame(maxWidth: .infinity, minHeight: 80)
+    }
+
+    private var photoGrid: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
+            ForEach(viewModel.reflectionPhotos, id: \.self) { image in
+                Button {
+                    selectedImage = image
+                } label: {
+                    Color.clear
+                        .aspectRatio(1, contentMode: .fit)
+                        .overlay(
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .contentShape(RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Photo from this day")
+                .accessibilityHint("Opens the photo full screen")
+            }
+        }
+    }
+
+    private var calendarList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(viewModel.calendarEvents) { event in
+                HStack(alignment: .top, spacing: 12) {
+                    Text(event.time)
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundColor(.secondary)
+                        .frame(minWidth: 64, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(event.title)
+                            .font(.headline)
+                        Text(event.calendarName)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(12)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(event.title) at \(event.time) from \(event.calendarName) calendar")
+            }
+        }
+    }
+
+    /// Names of the enabled sections that finished loading with nothing to show.
+    private var emptySectionsSummary: (names: [String], includesLocation: Bool)? {
+        var names: [String] = []
+        if displayPrefs.showPhotos && !viewModel.isLoadingPhotos && viewModel.reflectionPhotos.isEmpty {
+            names.append("photos")
+        }
+        if displayPrefs.showCalendar && !viewModel.isLoadingEvents && viewModel.calendarEvents.isEmpty {
+            names.append("calendar events")
+        }
+        let noLocation = displayPrefs.showLocation && !viewModel.isLoadingLocations && viewModel.locationPoints.isEmpty
+        if noLocation { names.append("location history") }
+        return names.isEmpty ? nil : (names, noLocation)
+    }
+
+    private func emptySummaryRow(_ summary: (names: [String], includesLocation: Bool)) -> some View {
+        let list = ListFormatter.localizedString(byJoining: summary.names)
+        let day = viewModel.dateForDataFetching?.formatted(date: .long, time: .omitted) ?? "this day"
+        return HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "tray")
+                .foregroundColor(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("No \(list) for \(day)")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                if summary.includesLocation {
+                    Text("Location history builds up over time while the app tracks your location.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Color(.secondarySystemBackground).opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Multi-day
@@ -468,5 +488,30 @@ private struct DayFlipper: View {
             }
         }
         .padding(.vertical, 8)
+    }
+}
+
+// MARK: - Section header
+
+/// The heading used by each section of the reminder detail.
+struct SectionHeader: View {
+    let title: String
+    let systemImage: String
+
+    var body: some View {
+        Label(title, systemImage: systemImage)
+            .font(.title3.weight(.semibold))
+            .labelStyle(SectionHeaderLabelStyle())
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+private struct SectionHeaderLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 8) {
+            configuration.icon
+                .foregroundColor(.accentColor)
+            configuration.title
+        }
     }
 }

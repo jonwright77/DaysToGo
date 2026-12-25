@@ -62,8 +62,13 @@ struct DaysToGoApp: App {
                         .environmentObject(displayPrefs)
                         .environmentObject(profileStore)
                         .onAppear {
-                            requestNotificationPermission()
-                            requestLocationPermissionAndStartTracking()
+                            // Remote (silent) notifications for CloudKit need no permission prompt.
+                            // Alert permission is asked when the user first turns on "Notify me".
+                            UIApplication.shared.registerForRemoteNotifications()
+                            // On first run, wait until onboarding has explained the app.
+                            if profileStore.hasCompletedOnboarding {
+                                requestLocationPermissionAndStartTracking()
+                            }
                         }
                         .onReceive(NotificationCenter.default.publisher(for: .remindersDidChange)) { _ in
                             WidgetCenter.shared.reloadTimelines(ofKind: AppConstants.widgetKind)
@@ -71,6 +76,7 @@ struct DaysToGoApp: App {
                         .fullScreenCover(isPresented: $showOnboarding) {
                             OnboardingView(profileStore: profileStore) {
                                 showOnboarding = false
+                                requestLocationPermissionAndStartTracking()
                             }
                         }
                 }
@@ -78,16 +84,6 @@ struct DaysToGoApp: App {
         }
     }
     
-    func requestNotificationPermission() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { granted, error in
-            if granted {
-                DispatchQueue.main.async {
-                    UIApplication.shared.registerForRemoteNotifications()
-                }
-            }
-        }
-    }
-
     func requestLocationPermissionAndStartTracking() {
         Task {
             do {

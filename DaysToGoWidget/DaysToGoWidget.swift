@@ -81,8 +81,12 @@ struct DaysToGoWidgetEntryView: View {
                         .foregroundColor(.black)
                 } else {
                     Text("\(reminder.daysRemaining)")
-                        .font(.system(size: 80, weight: .bold))
+                        .font(.system(size: 72, weight: .bold, design: .rounded))
+                        .minimumScaleFactor(0.5)
                         .foregroundColor(.black)
+                    Text(reminder.daysRemaining == 1 ? "day to go" : "days to go")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.black.opacity(0.7))
                 }
 
                 Spacer()

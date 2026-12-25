@@ -18,6 +18,8 @@ struct ReminderFormView: View {
     @Binding var notifyDaysBefore: [Int]
     @Binding var repeatsAnnually: Bool
 
+    @State private var notificationsDenied = false
+
     var body: some View {
         Form {
             Section(header: Text("Title")) {
@@ -56,8 +58,24 @@ struct ReminderFormView: View {
                 ColorPickerView(selectedColor: $selectedColor)
             }
 
-            Section(header: Text("Notifications")) {
+            Section {
                 Toggle("Notify me", isOn: $notificationsEnabled)
+                    .onChange(of: notificationsEnabled) { _, enabled in
+                        guard enabled else { return }
+                        Task {
+                            let allowed = await NotificationService.requestPermission()
+                            notificationsDenied = !allowed
+                            if !allowed { notificationsEnabled = false }
+                        }
+                    }
+                if notificationsDenied {
+                    Button("Notifications are turned off for Days To Go. Open Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                    .font(.footnote)
+                }
                 if notificationsEnabled {
                     ForEach(NotificationService.availableLeadTimes, id: \.days) { option in
                         Button {
@@ -76,6 +94,8 @@ struct ReminderFormView: View {
                         }
                     }
                 }
+            } header: {
+                Text("Notifications")
             }
 
             Section(header: Text("Repeat")) {

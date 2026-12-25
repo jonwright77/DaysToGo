@@ -14,6 +14,11 @@ class ReminderListViewModel: ObservableObject {
     @Published var reminders: [Reminder] = []
     @Published var lastRefreshDate: Date = Date()
     @Published var selectedView: ReminderViewMode = .reminders
+    /// A reminder deleted from the list that can still be restored with Undo.
+    @Published private(set) var pendingDeletion: Reminder?
+    private var deletionTask: Task<Void, Never>?
+    /// How long Undo is offered before the delete is made permanent.
+    static let undoInterval: TimeInterval = 5
 
     enum ReminderViewMode {
         case reminders  // Future and today
@@ -25,12 +30,18 @@ class ReminderListViewModel: ObservableObject {
 
     /// Reminders that haven't finished: upcoming, today, or multi-day ones in progress.
     var futureReminders: [Reminder] {
-        reminders.filter { !$0.isPast }.sorted { $0.date < $1.date }
+        visibleReminders.filter { !$0.isPast }.sorted { $0.date < $1.date }
     }
 
     /// Reminders whose last day has passed, most recent first.
     var pastReminders: [Reminder] {
-        reminders.filter { $0.isPast }.sorted { $0.endDay > $1.endDay }
+        visibleReminders.filter { $0.isPast }.sorted { $0.endDay > $1.endDay }
+    }
+
+    /// All reminders except one waiting to be deleted.
+    private var visibleReminders: [Reminder] {
+        guard let pending = pendingDeletion else { return reminders }
+        return reminders.filter { $0.id != pending.id }
     }
 
     /// Returns the appropriate list based on selected view
@@ -62,7 +73,31 @@ class ReminderListViewModel: ObservableObject {
         reminderStore.addReminder(reminder)
     }
 
+    /// Hides the reminder straight away and deletes it after `undoInterval`
+    /// unless `undoDelete()` is called first.
     func deleteReminder(_ reminder: Reminder) {
+        commitPendingDeletion()
+        pendingDeletion = reminder
+        deletionTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Self.undoInterval * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.commitPendingDeletion()
+        }
+    }
+
+    /// Brings back the reminder that was just deleted.
+    func undoDelete() {
+        deletionTask?.cancel()
+        deletionTask = nil
+        pendingDeletion = nil
+    }
+
+    /// Makes a pending delete permanent now (e.g. when the app goes to the background).
+    func commitPendingDeletion() {
+        deletionTask?.cancel()
+        deletionTask = nil
+        guard let reminder = pendingDeletion else { return }
+        pendingDeletion = nil
         reminderStore.deleteReminder(withId: reminder.id)
     }
 

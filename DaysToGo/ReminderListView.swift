@@ -14,6 +14,8 @@ struct ReminderListView: View {
 
     /// Reminder shown on the second screen when the app spans both displays.
     @State private var selectedReminderID: Reminder.ID?
+    /// Reminder pushed on the single-screen navigation stack.
+    @State private var pushedReminder: Reminder?
 
     init(reminderStore: ReminderStore) {
         self.reminderStore = reminderStore
@@ -23,10 +25,12 @@ struct ReminderListView: View {
     var body: some View {
         DualScreenLayout {
             // One screen: original push-navigation behaviour.
-            NavigationView {
+            NavigationStack {
                 listScreen(isSplit: false)
+                    .navigationDestination(item: $pushedReminder) { reminder in
+                        ReminderDetailView(reminder: reminder, store: reminderStore)
+                    }
             }
-            .navigationViewStyle(.stack)
         } primary: {
             NavigationStack {
                 listScreen(isSplit: true)
@@ -51,6 +55,9 @@ struct ReminderListView: View {
             }
             // Trigger a refresh to update daysRemaining calculations
             viewModel.lastRefreshDate = Date()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            viewModel.commitPendingDeletion()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
             // Update when app comes from background to refresh daysRemaining
@@ -92,6 +99,13 @@ struct ReminderListView: View {
                 }
             }
         }
+        .overlay(alignment: .bottom) {
+            if let deleted = viewModel.pendingDeletion {
+                undoToast(for: deleted)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(duration: 0.35), value: viewModel.pendingDeletion?.id)
         .toolbar {
             // ⚙️ Settings Button (left)
             ToolbarItem(placement: .navigationBarLeading) {
@@ -113,6 +127,29 @@ struct ReminderListView: View {
                 .accessibilityLabel("Add new reminder")
             }
         }
+    }
+
+    private func undoToast(for reminder: Reminder) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "trash")
+                .foregroundColor(.secondary)
+            Text("Deleted “\(reminder.title)”")
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            Button("Undo") {
+                viewModel.undoDelete()
+            }
+            .fontWeight(.semibold)
+        }
+        .font(.subheadline)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .background(.regularMaterial, in: Capsule())
+        .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
+        .accessibilityElement(children: .combine)
+        .accessibilityAction(named: "Undo") { viewModel.undoDelete() }
     }
 
     private var emptyState: some View {
@@ -179,9 +216,13 @@ struct ReminderListView: View {
             .buttonStyle(.plain)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
         } else {
-            NavigationLink(destination: ReminderDetailView(reminder: reminder, store: reminderStore)) {
+            // A button rather than a NavigationLink, so the list shows no ">" beside each tile.
+            Button {
+                pushedReminder = reminder
+            } label: {
                 tile
             }
+            .buttonStyle(.plain)
         }
     }
 

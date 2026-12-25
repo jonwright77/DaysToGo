@@ -199,13 +199,11 @@ class ReminderStore: ReminderStoring, ObservableObject {
     }
 
     func deleteReminder(withId id: UUID) {
-        guard let reminder = reminders.first(where: { $0.id == id }), let recordID = reminder.recordID else {
-            reminders.removeAll { $0.id == id }
-            return
-        }
-
+        guard let reminder = reminders.first(where: { $0.id == id }) else { return }
         NotificationService.cancel(for: reminder)
         reminders.removeAll { $0.id == id }
+        // Reminders loaded from disk have no recordID; it is derived from the reminder's id.
+        let recordID = reminder.recordID ?? reminder.record.recordID
 
         Task {
             do {

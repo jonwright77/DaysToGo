@@ -22,8 +22,7 @@ struct NewsSummarySection: View {
 
     private var header: some View {
         HStack {
-            Text("📰 News on This Day")
-                .font(.headline)
+            SectionHeader(title: "News on This Day", systemImage: "newspaper")
             Spacer()
             if viewModel.isLoadingNews {
                 ProgressView()
@@ -119,10 +118,9 @@ struct NewsSummarySection: View {
                 }
             }
         }
-        .padding(10)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.systemGray6))
-        .cornerRadius(8)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
     }
 
     @ViewBuilder

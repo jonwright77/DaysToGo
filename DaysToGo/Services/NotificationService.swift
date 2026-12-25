@@ -16,6 +16,20 @@ struct NotificationService {
         (7, "7 days before")
     ]
 
+    /// Asks for permission to show alerts, if it hasn't been decided yet.
+    /// Returns true when notifications are allowed.
+    static func requestPermission() async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        switch await center.notificationSettings().authorizationStatus {
+        case .authorized, .provisional, .ephemeral:
+            return true
+        case .denied:
+            return false
+        default:
+            return (try? await center.requestAuthorization(options: [.alert, .badge, .sound])) ?? false
+        }
+    }
+
     /// Schedules all pending notifications for a reminder.
     /// Cancels any existing notifications first to avoid duplicates.
     static func schedule(for reminder: Reminder) {

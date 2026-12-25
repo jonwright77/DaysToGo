@@ -45,7 +45,8 @@ class PhotoService: PhotoFetching {
         let indices = Array(0..<total)
         
         let imageManager = PHImageManager.default()
-        let targetSize = CGSize(width: 200, height: 200)
+        // Big enough to look sharp full screen; the grid crops it to a square.
+        let targetSize = CGSize(width: 1600, height: 1600)
         let options = PHImageRequestOptions()
         options.deliveryMode = .highQualityFormat
         options.isNetworkAccessAllowed = true
@@ -57,7 +58,7 @@ class PhotoService: PhotoFetching {
                 let asset = assets.object(at: index)
                 group.addTask {
                     return await withCheckedContinuation { continuation in
-                        imageManager.requestImage(for: asset, targetSize: targetSize, contentMode: .aspectFill, options: options) { image, info in
+                        imageManager.requestImage(for: asset, targetSize: targetSize, contentMode: .aspectFit, options: options) { image, info in
                             if let error = info?[PHImageErrorKey] as? Error {
                                 AppLogger.photos.error("Error fetching image: \(error.localizedDescription)")
                                 continuation.resume(returning: nil)
