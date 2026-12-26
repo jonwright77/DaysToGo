@@ -74,7 +74,24 @@ enum NewsPreferences {
             hash ^= UInt64(byte)
             hash = hash &* 0x100000001b3
         }
-        return "n\(storyCount)-\(String(hash, radix: 16))"
+        // "s2": stories now include a Google News search for the interests.
+        return "s2-n\(storyCount)-\(String(hash, radix: 16))"
+    }
+
+    // MARK: Interest searches
+
+    private static let interestQueriesKey = "newsInterestQueries"
+
+    /// Search queries made from the interests text, saved so DeepSeek is only asked
+    /// again when the interests change.
+    static func savedInterestQueries(for interests: String) -> [String]? {
+        guard let saved = UserDefaults.standard.dictionary(forKey: interestQueriesKey),
+              saved["interests"] as? String == interests else { return nil }
+        return saved["queries"] as? [String]
+    }
+
+    static func saveInterestQueries(_ queries: [String], for interests: String) {
+        UserDefaults.standard.set(["interests": interests, "queries": queries], forKey: interestQueriesKey)
     }
 }
 
@@ -139,8 +156,10 @@ actor NewsSummaryCache {
 final class DeepSeekNewsService: NewsSummaryFetching {
     static let model = "deepseek-chat"
     private static let endpoint = URL(string: "https://api.deepseek.com/chat/completions")!
-    private static let maxLocalStories = 60
+    private static let maxLocalStories = 50
     private static let maxWorldStories = 40
+    private static let maxInterestStories = 30
+    private static let maxInterestQueries = 4
 
     let cache: NewsSummaryCache
     private let session: URLSession
@@ -184,26 +203,31 @@ final class DeepSeekNewsService: NewsSummaryFetching {
         }
         guard let apiKey = apiKeyProvider() else { throw DeepSeekError.missingAPIKey }
 
-        // 1. Find real stories from that day.
-        let found: (local: [NewsStory], world: [NewsStory])
+        // 1. Find real stories from that day, including searches for the reader's interests.
+        let queries = await interestQueries(for: prefs.interests, apiKey: apiKey)
+        let found: DayStories
         do {
-            found = try await sourceService.stories(for: date, country: country)
+            found = try await sourceService.stories(for: date, country: country, interestQueries: queries)
         } catch {
             AppLogger.general.error("News search failed: \(error.localizedDescription)")
             throw AppError.networkUnavailable
         }
-        let stories = Array(found.local.prefix(Self.maxLocalStories)) + Array(found.world.prefix(Self.maxWorldStories))
+        let stories = Array(found.interest.prefix(Self.maxInterestStories))
+            + Array(found.local.prefix(Self.maxLocalStories))
+            + Array(found.world.prefix(Self.maxWorldStories))
         guard !stories.isEmpty else { throw DeepSeekError.noStories }
 
         let sources = stories.enumerated().map { index, story in
             NewsSummary.Source(id: index + 1, title: story.title, url: story.url, outlet: story.outlet, isLocal: story.isLocal)
         }
+        let interestIDs = Set(stories.enumerated().filter { $0.element.matchesInterest }.map { $0.offset + 1 })
 
         // 2. Ask DeepSeek to summarise only those stories.
         let reply = try await requestSummary(
             date: date,
             country: country,
             sources: sources,
+            interestIDs: interestIDs,
             storyCount: prefs.storyCount,
             interests: prefs.interests,
             apiKey: apiKey
@@ -215,7 +239,7 @@ final class DeepSeekNewsService: NewsSummaryFetching {
             return NewsSummary.Item(
                 headline: headline,
                 summary: item.summary.trimmingCharacters(in: .whitespacesAndNewlines),
-                isLocal: item.scope == "local",
+                isLocal: item.scope == "local" || item.scope == "interest",
                 sourceIDs: (item.sources ?? []).filter { validIDs.contains($0) }
             )
         }
@@ -232,9 +256,54 @@ final class DeepSeekNewsService: NewsSummaryFetching {
             model: Self.model
         )
         await cache.set(summary, variant: variant)
-        AppLogger.general.info("Generated news summary for \(day) from \(found.local.count) local and \(found.world.count) world stories")
+        AppLogger.general.info("Generated news summary for \(day) from \(found.interest.count) interest, \(found.local.count) local and \(found.world.count) world stories")
         return summary
     }
+
+    // MARK: Interest searches
+
+    /// Short news searches for the reader's interests, e.g. "Everton FC" and
+    /// "technology". DeepSeek writes them once per interests text; if it can't,
+    /// the digest goes ahead without interest searches.
+    private func interestQueries(for interests: String, apiKey: String) async -> [String] {
+        let trimmed = interests.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        if let saved = NewsPreferences.savedInterestQueries(for: trimmed) { return saved }
+
+        do {
+            let content = try await chat(
+                system: Self.querySystemPrompt,
+                user: "Reader's interests: \"\(trimmed.replacingOccurrences(of: "\n", with: " "))\"",
+                maxTokens: 200,
+                apiKey: apiKey
+            )
+            guard let json = content.data(using: .utf8),
+                  let reply = try? JSONDecoder().decode(QueryReply.self, from: json) else {
+                throw DeepSeekError.emptyResponse
+            }
+            var seen = Set<String>()
+            let queries = reply.queries
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty && $0.count <= 60 && seen.insert($0.lowercased()).inserted }
+                .prefix(Self.maxInterestQueries)
+            let result = Array(queries)
+            NewsPreferences.saveInterestQueries(result, for: trimmed)
+            AppLogger.general.info("Interest searches: \(result.joined(separator: ", "))")
+            return result
+        } catch {
+            AppLogger.general.error("Couldn't make interest searches: \(error.localizedDescription)")
+            return []
+        }
+    }
+
+    private static let querySystemPrompt = """
+    You turn a reader's description of their interests into news search queries. \
+    Return 1 to 4 short queries (one to four words each), one per distinct interest, \
+    phrased as a news search engine would expect: names of teams, people, companies \
+    or topics, without words like "news" or "I am interested in". Use the most \
+    common name, e.g. "Everton FC" or "technology". Respond with JSON only, in the \
+    shape {"queries":["..."]}.
+    """
 
     // MARK: Request
 
@@ -242,10 +311,33 @@ final class DeepSeekNewsService: NewsSummaryFetching {
         date: Date,
         country: String,
         sources: [NewsSummary.Source],
+        interestIDs: Set<Int>,
         storyCount: Int,
         interests: String,
         apiKey: String
     ) async throws -> SummaryReply {
+        let content = try await chat(
+            system: Self.systemPrompt,
+            user: Self.userPrompt(
+                date: date,
+                country: country,
+                sources: sources,
+                interestIDs: interestIDs,
+                storyCount: storyCount,
+                interests: interests
+            ),
+            maxTokens: max(1500, storyCount * 250),
+            apiKey: apiKey
+        )
+        guard let json = content.data(using: .utf8),
+              let reply = try? JSONDecoder().decode(SummaryReply.self, from: json) else {
+            throw DeepSeekError.emptyResponse
+        }
+        return reply
+    }
+
+    /// Sends one chat request in JSON mode and returns the reply text.
+    private func chat(system: String, user: String, maxTokens: Int, apiKey: String) async throws -> String {
         var request = URLRequest(url: Self.endpoint)
         request.httpMethod = "POST"
         request.timeoutInterval = 120
@@ -254,17 +346,11 @@ final class DeepSeekNewsService: NewsSummaryFetching {
         request.httpBody = try JSONEncoder().encode(ChatRequest(
             model: Self.model,
             messages: [
-                .init(role: "system", content: Self.systemPrompt),
-                .init(role: "user", content: Self.userPrompt(
-                    date: date,
-                    country: country,
-                    sources: sources,
-                    storyCount: storyCount,
-                    interests: interests
-                ))
+                .init(role: "system", content: system),
+                .init(role: "user", content: user)
             ],
             temperature: 0.2,
-            max_tokens: max(1500, storyCount * 250),
+            max_tokens: maxTokens,
             stream: false,
             response_format: .init(type: "json_object")
         ))
@@ -286,12 +372,11 @@ final class DeepSeekNewsService: NewsSummaryFetching {
         default: throw DeepSeekError.serverError(http.statusCode)
         }
 
-        guard let content = try JSONDecoder().decode(ChatResponse.self, from: data).choices.first?.message.content,
-              let json = content.data(using: .utf8),
-              let reply = try? JSONDecoder().decode(SummaryReply.self, from: json) else {
+        guard let content = try? JSONDecoder().decode(ChatResponse.self, from: data).choices.first?.message.content,
+              !content.isEmpty else {
             throw DeepSeekError.emptyResponse
         }
-        return reply
+        return content
     }
 
     /// Checks the key with a request that uses no tokens.
@@ -321,6 +406,7 @@ final class DeepSeekNewsService: NewsSummaryFetching {
         date: Date,
         country: String,
         sources: [NewsSummary.Source],
+        interestIDs: Set<Int> = [],
         storyCount: Int = NewsPreferences.defaultStoryCount,
         interests: String = ""
     ) -> String {
@@ -329,31 +415,48 @@ final class DeepSeekNewsService: NewsSummaryFetching {
         formatter.dateFormat = "EEEE d MMMM yyyy"
         let dayText = formatter.string(from: date)
         let trimmed = country.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hasLocal = sources.contains { $0.isLocal }
+        let hasLocal = sources.contains { $0.isLocal && !interestIDs.contains($0.id) }
+        let hasInterest = !interestIDs.isEmpty
 
         let count = min(max(storyCount, NewsPreferences.storyCountRange.lowerBound), NewsPreferences.storyCountRange.upperBound)
-        let localCount = max(1, Int((Double(count) * 0.6).rounded()))
-        let worldCount = max(1, count - localCount)
-
-        var focus: String
-        if !trimmed.isEmpty && trimmed != "Other" {
-            focus = hasLocal
-                ? "Write exactly \(count) stories. The reader lives in \(trimmed). Start with about \(localCount) of the biggest stories from \(trimmed) (LOCAL headlines, or WORLD headlines about \(trimmed)), then add about \(worldCount) of the most significant WORLD stories."
-                : "Write exactly \(count) stories. The reader lives in \(trimmed). Put any WORLD stories about \(trimmed) first, then the most significant world stories."
-        } else {
-            focus = "Write exactly \(count) stories, picking the most significant world stories."
-        }
-        focus += " If there are not enough distinct stories, write fewer rather than padding or splitting one story."
+        // With interest stories, about a third of the digest is kept for them.
+        let interestCount = hasInterest ? max(1, Int((Double(count) / 3).rounded())) : 0
+        let generalCount = max(1, count - interestCount)
+        let localCount = max(1, Int((Double(generalCount) * 0.6).rounded()))
+        let worldCount = max(1, generalCount - localCount)
 
         let cleanInterests = interests
             .replacingOccurrences(of: "\n", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        if !cleanInterests.isEmpty {
-            focus += "\n\nThe reader's interests: \"\(cleanInterests)\". Give priority to headlines that match these interests and include them where the headlines support it, but still cover the day's most significant news. Never invent stories to fit the interests."
+
+        // The general part of the digest: the reader's country, then the world.
+        let general: String
+        if !trimmed.isEmpty && trimmed != "Other" {
+            general = hasLocal
+                ? "The reader lives in \(trimmed). Add about \(localCount) of the biggest stories from \(trimmed) (LOCAL headlines, or WORLD headlines about \(trimmed)), then about \(worldCount) of the most significant WORLD stories."
+                : "The reader lives in \(trimmed). Put any WORLD stories about \(trimmed) first, then the most significant world stories."
+        } else {
+            general = "Pick the most significant world stories."
         }
 
+        var focus = "Write exactly \(count) stories."
+        if hasInterest {
+            focus += " Start with about \(interestCount) stories from the INTEREST headlines, which were found by searching for the reader's interests: \"\(cleanInterests)\". Cover each interest that has a real story that day (for a sports team, lead with a match result if there is one) and set their scope to \"interest\". Skip INTEREST headlines that are only previews, adverts, betting tips or listings."
+            focus += " Then: " + general
+        } else {
+            focus += " " + general
+            if !cleanInterests.isEmpty {
+                focus += " The reader's interests: \"\(cleanInterests)\". Give priority to headlines that match them."
+            }
+        }
+        if !cleanInterests.isEmpty {
+            focus += " Never invent stories to fit the interests."
+        }
+        focus += " If there are not enough distinct stories, write fewer rather than padding or splitting one story."
+
         let list = sources.map { source in
-            "[\(source.id)] \(source.isLocal ? "LOCAL" : "WORLD") (\(source.outlet)) \(source.title)"
+            let label = interestIDs.contains(source.id) ? "INTEREST" : (source.isLocal ? "LOCAL" : "WORLD")
+            return "[\(source.id)] \(label) (\(source.outlet)) \(source.title)"
         }.joined(separator: "\n")
 
         return """
@@ -364,12 +467,16 @@ final class DeepSeekNewsService: NewsSummaryFetching {
         and sport) over minor local items, adverts or listicles.
 
         Return JSON in exactly this shape:
-        {"items":[{"headline":"short headline","summary":"one or two sentences","scope":"local" or "world","sources":[headline numbers used]}],"note":"optional short note, or empty string"}
+        {"items":[{"headline":"short headline","summary":"one or two sentences","scope":"interest" or "local" or "world","sources":[headline numbers used]}],"note":"optional short note, or empty string"}
         """
     }
 }
 
 // MARK: - Reply Model
+
+private struct QueryReply: Decodable {
+    let queries: [String]
+}
 
 private struct SummaryReply: Decodable {
     struct Item: Decodable {

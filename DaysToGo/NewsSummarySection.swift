@@ -92,7 +92,7 @@ struct NewsSummarySection: View {
     private func footer(for summary: NewsSummary) -> String {
         let focus = summary.country.isEmpty ? "Worldwide" : summary.country
         let generated = summary.generatedAt.formatted(date: .abbreviated, time: .omitted)
-        return "Focus: \(focus) · Generated \(generated) · Stories from GDELT and Wikipedia, summarised by DeepSeek — check sources for detail"
+        return "Focus: \(focus) · Generated \(generated) · Stories from GDELT, Google News and Wikipedia, summarised by DeepSeek — check sources for detail"
     }
 
     private func storyCard(_ item: NewsSummary.Item, in summary: NewsSummary) -> some View {

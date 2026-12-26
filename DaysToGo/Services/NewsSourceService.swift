@@ -5,7 +5,9 @@
 //  Finds real news stories published on a given day:
 //  - GDELT (api.gdeltproject.org): headlines from outlets in the user's country (2017 onwards)
 //  - Wikipedia "Portal:Current events/<date>": curated world news with links to articles
-//  Both are free and need no API key.
+//  - Google News search (news.google.com RSS): stories matching the user's interests,
+//    from the edition for their country
+//  All are free and need no API key.
 //
 
 import Foundation
@@ -17,6 +19,17 @@ struct NewsStory: Hashable {
     let url: URL
     let outlet: String
     let isLocal: Bool
+    /// Found by searching for one of the user's interests.
+    var matchesInterest: Bool = false
+}
+
+/// Stories found for one day, by where they came from.
+struct DayStories {
+    var interest: [NewsStory] = []
+    var local: [NewsStory] = []
+    var world: [NewsStory] = []
+
+    var isEmpty: Bool { interest.isEmpty && local.isEmpty && world.isEmpty }
 }
 
 struct NewsSourceService {
@@ -27,17 +40,96 @@ struct NewsSourceService {
         self.session = session
     }
 
-    /// Stories from the user's country followed by world stories for the day.
-    /// Throws only if both sources fail (e.g. offline).
-    func stories(for date: Date, country: String) async throws -> (local: [NewsStory], world: [NewsStory]) {
+    /// Stories matching the user's interests, stories from their country, and world
+    /// stories for the day. Throws only if every source fails (e.g. offline).
+    func stories(for date: Date, country: String, interestQueries: [String] = []) async throws -> DayStories {
+        async let interestResult = capture { try await interestStories(for: date, country: country, queries: interestQueries) }
         async let localResult = capture { try await gdeltStories(for: date, country: country) }
         async let worldResult = capture { try await wikipediaStories(for: date) }
-        let (local, world) = await (localResult, worldResult)
+        let (interest, local, world) = await (interestResult, localResult, worldResult)
 
-        if case .failure(let error) = local, case .failure = world {
+        if case .failure(let error) = local, case .failure = world, case .failure = interest {
             throw error
         }
-        return ((try? local.get()) ?? [], (try? world.get()) ?? [])
+        return DayStories(
+            interest: (try? interest.get()) ?? [],
+            local: (try? local.get()) ?? [],
+            world: (try? world.get()) ?? []
+        )
+    }
+
+    // MARK: - Google News (interests)
+
+    /// Most stories taken for each interest search.
+    static let maxStoriesPerInterest = 12
+
+    /// Searches Google News for each query on the given day. Every query is tried
+    /// even if others fail; duplicates across queries are dropped.
+    private func interestStories(for date: Date, country: String, queries: [String]) async throws -> [NewsStory] {
+        guard !queries.isEmpty else { return [] }
+        let results = await withTaskGroup(of: (Int, Result<[NewsStory], Error>).self) { group in
+            for (index, query) in queries.enumerated() {
+                group.addTask {
+                    (index, await capture { try await googleNewsStories(query: query, date: date, country: country) })
+                }
+            }
+            var collected: [(Int, Result<[NewsStory], Error>)] = []
+            for await result in group { collected.append(result) }
+            return collected.sorted { $0.0 < $1.0 }.map(\.1)
+        }
+
+        if let firstError = results.compactMap({ result -> Error? in
+            if case .failure(let error) = result { return error } else { return nil }
+        }).first, results.allSatisfy({ if case .failure = $0 { return true } else { return false } }) {
+            throw firstError
+        }
+
+        // Take stories from each query in turn so one busy topic doesn't crowd out the rest.
+        let lists = results.map { (try? $0.get()) ?? [] }
+        var seen = Set<String>()
+        var stories: [NewsStory] = []
+        for rank in 0..<(lists.map(\.count).max() ?? 0) {
+            for list in lists where rank < list.count {
+                let story = list[rank]
+                let key = story.title.lowercased()
+                guard !seen.contains(key) else { continue }
+                seen.insert(key)
+                stories.append(story)
+            }
+        }
+        AppLogger.general.info("Google News found \(stories.count) stories for \(queries.count) interest searches")
+        return stories
+    }
+
+    private func googleNewsStories(query: String, date: Date, country: String) async throws -> [NewsStory] {
+        let calendar = Calendar.current
+        let dayStart = calendar.startOfDay(for: date)
+        guard let nextDay = calendar.date(byAdding: .day, value: 1, to: dayStart) else { return [] }
+        let after = NewsSummary.dayKey(for: dayStart)
+        let before = NewsSummary.dayKey(for: nextDay)
+
+        let region = Self.isoCodes[country] ?? "US"
+        var components = URLComponents(string: "https://news.google.com/rss/search")!
+        components.queryItems = [
+            URLQueryItem(name: "q", value: "\(query) after:\(after) before:\(before)"),
+            URLQueryItem(name: "hl", value: "en-\(region)"),
+            URLQueryItem(name: "gl", value: region),
+            URLQueryItem(name: "ceid", value: "\(region):en")
+        ]
+        var request = URLRequest(url: components.url!)
+        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        request.timeoutInterval = 30
+
+        let (data, _) = try await session.data(for: request)
+        // Reports of an evening event often appear overnight, so allow until midday next day.
+        let latest = nextDay.addingTimeInterval(12 * 60 * 60)
+        let items = GoogleNewsRSSParser.parse(data).filter { item in
+            guard let published = item.published else { return true }
+            return published >= dayStart.addingTimeInterval(-6 * 60 * 60) && published < latest
+        }
+        return items.prefix(Self.maxStoriesPerInterest).map { item in
+            NewsStory(title: item.title, url: item.url, outlet: item.outlet, isLocal: true, matchesInterest: true)
+        }
     }
 
     // MARK: - GDELT (country news)
@@ -60,8 +152,10 @@ struct NewsSourceService {
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
         request.timeoutInterval = 30
 
-        // GDELT allows one request every 5 seconds and replies with plain text when exceeded.
-        for attempt in 0..<2 {
+        // GDELT allows one request every 5 seconds and replies with plain text when
+        // exceeded. It often refuses the first few requests, so try several times.
+        let attempts = 4
+        for attempt in 0..<attempts {
             let (data, _) = try await session.data(for: request)
             if let response = try? JSONDecoder().decode(GDELTResponse.self, from: data) {
                 var seen = Set<String>()
@@ -73,8 +167,8 @@ struct NewsSourceService {
                     return NewsStory(title: title, url: url, outlet: article.domain, isLocal: true)
                 }
             }
-            if attempt == 0 {
-                try await Task.sleep(nanoseconds: 6_000_000_000)
+            if attempt < attempts - 1 {
+                try await Task.sleep(nanoseconds: 7_000_000_000)
             }
         }
         AppLogger.general.error("GDELT returned no usable data for \(day)")
@@ -181,6 +275,88 @@ struct NewsSourceService {
         "South Africa": "SF", "Israel": "IS", "Turkey": "TU", "United Arab Emirates": "AE",
         "Saudi Arabia": "SA", "Egypt": "EG", "Nigeria": "NI", "Kenya": "KE"
     ]
+
+    // MARK: - Country codes (ISO 3166, as used by Google News editions)
+
+    static let isoCodes: [String: String] = [
+        "United States": "US", "United Kingdom": "GB", "Canada": "CA", "Australia": "AU",
+        "Germany": "DE", "France": "FR", "Italy": "IT", "Spain": "ES", "Netherlands": "NL",
+        "Belgium": "BE", "Switzerland": "CH", "Sweden": "SE", "Norway": "NO", "Denmark": "DK",
+        "Finland": "FI", "Ireland": "IE", "Austria": "AT", "Portugal": "PT", "Greece": "GR",
+        "Poland": "PL", "Czech Republic": "CZ", "Hungary": "HU", "Japan": "JP", "China": "CN",
+        "South Korea": "KR", "India": "IN", "Singapore": "SG", "Thailand": "TH", "Brazil": "BR",
+        "Mexico": "MX", "Argentina": "AR", "Chile": "CL", "New Zealand": "NZ",
+        "South Africa": "ZA", "Israel": "IL", "Turkey": "TR", "United Arab Emirates": "AE",
+        "Saudi Arabia": "SA", "Egypt": "EG", "Nigeria": "NG", "Kenya": "KE"
+    ]
+}
+
+// MARK: - Google News RSS
+
+/// Reads the items of a Google News RSS feed.
+final class GoogleNewsRSSParser: NSObject, XMLParserDelegate {
+    struct Item {
+        let title: String
+        let url: URL
+        let outlet: String
+        let published: Date?
+    }
+
+    private var items: [Item] = []
+    private var current: [String: String]?
+    private var text = ""
+
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        return formatter
+    }()
+
+    static func parse(_ data: Data) -> [Item] {
+        let delegate = GoogleNewsRSSParser()
+        let parser = XMLParser(data: data)
+        parser.delegate = delegate
+        parser.parse()
+        return delegate.items
+    }
+
+    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
+        if elementName == "item" { current = [:] }
+        text = ""
+    }
+
+    func parser(_ parser: XMLParser, foundCharacters string: String) {
+        text += string
+    }
+
+    func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        text = ""
+        guard current != nil else { return }
+        switch elementName {
+        case "title", "link", "pubDate", "source":
+            current?[elementName] = value
+        case "item":
+            defer { current = nil }
+            guard let fields = current,
+                  var title = fields["title"], !title.isEmpty,
+                  let link = fields["link"], let url = URL(string: link) else { return }
+            let outlet = fields["source"] ?? ""
+            // Titles end with " - Outlet"; the outlet is shown separately.
+            if !outlet.isEmpty, title.hasSuffix(" - \(outlet)") {
+                title = String(title.dropLast(outlet.count + 3))
+            }
+            items.append(Item(
+                title: title,
+                url: url,
+                outlet: outlet.isEmpty ? (url.host ?? "") : outlet,
+                published: fields["pubDate"].flatMap { Self.dateFormatter.date(from: $0) }
+            ))
+        default:
+            break
+        }
+    }
 }
 
 // MARK: - Response Models

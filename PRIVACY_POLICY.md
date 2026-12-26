@@ -105,7 +105,7 @@ The following data is synced to your private iCloud account:
 
 ## Data Sharing
 
-**We do not sell your data.** We do not share it with third parties, except for the limited information sent to the optional services described under Third-Party Services below (DeepSeek, if you add an API key, and Apple Maps).
+**We do not sell your data.** We do not share it with third parties, except for the limited information sent to the optional services described under Third-Party Services below (DeepSeek, if you add an API key; Google News, if you enter news interests; and Apple Maps).
 
 - Location data: Stored only on your device
 - Photos: Only read from your library, never copied or uploaded
@@ -119,11 +119,12 @@ The following data is synced to your private iCloud account:
 
 We use Apple's CloudKit service to sync your reminders across your devices. CloudKit stores data in your private iCloud account. Apple's privacy policy applies to this service: https://www.apple.com/legal/privacy/
 
-### News on This Day (GDELT, Wikipedia and DeepSeek)
+### News on This Day (GDELT, Wikipedia, Google News and DeepSeek)
 
 The optional "News on This Day" feature shows a summary of the news on a reminder's reflection day:
 
 - **GDELT Project and Wikipedia**: The app requests that day's news headlines from the GDELT Project's public API (filtered by the country in your profile) and Wikipedia's "Current events" page. These requests contain only the date and country code. No account or personal information is sent. Wikipedia's privacy policy: https://foundation.wikimedia.org/wiki/Privacy_policy
+- **Google News**: If you have typed interests in Settings → DeepSeek → News Digest, the app turns them into short search terms (for example a team or topic name) and searches Google News for that day's stories, using the edition for your profile country. These requests contain the search terms, the date and the country code. No account or personal information is sent. Google's privacy policy: https://policies.google.com/privacy
 - **DeepSeek**: If you add your own DeepSeek API key in Settings, the app sends DeepSeek the date, your profile country, the news headlines, the number of stories you chose and any interests you have typed in Settings → DeepSeek → News Digest, so it can write a summary. Only enter interests you are happy to share with DeepSeek. Your name, reminders, photos, calendar events and location are never sent. Requests are made with your API key and are subject to DeepSeek's privacy policy: https://platform.deepseek.com
 - Your API key is stored in the device Keychain and is not synced to iCloud. Summaries are stored only on your device, and you can delete them in Settings → AI → DeepSeek.
 
@@ -215,7 +216,7 @@ By using Days To Go, you consent to this Privacy Policy and agree to its terms.
 - To personalize your experience
 
 **Who we share it with:**
-- No one, except: if you add a DeepSeek API key, the date, your country, news headlines and your news interests are sent to DeepSeek to write the news summary; and coordinates you select on the full map are sent to Apple for place names and Look Around. Everything else stays on your device and your private iCloud account.
+- No one, except: if you add a DeepSeek API key, the date, your country, news headlines and your news interests are sent to DeepSeek to write the news summary; search terms made from your news interests are sent to Google News with the date and your country; and coordinates you select on the full map are sent to Apple for place names and Look Around. Everything else stays on your device and your private iCloud account.
 
 **Your rights:**
 - Delete data anytime

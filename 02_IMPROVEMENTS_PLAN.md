@@ -1909,6 +1909,16 @@ Both high-priority Functionality items from Phase 15 were implemented together a
 
 ---
 
+## Completed (Phase 15e follow-up) — News Interests Searched Directly
+
+1. **Find Stories for the User's Interests**
+   - **Status**: ✅ Completed (December 2026)
+   - **Problem**: Interests were only a hint in the DeepSeek prompt. The headline list (75 general GDELT headlines + Wikipedia world news) rarely contained them, e.g. Everton's 4–0 Carabao Cup win on 17 Dec 2026 was absent, so DeepSeek could not include it. GDELT also often refused requests (rate limit) and the app gave up after two tries, leaving only world news.
+   - **Summary**: DeepSeek turns the interests text into 1–4 search terms (saved until the interests change). `NewsSourceService` searches Google News RSS for each term on that day in the user's country edition (`GoogleNewsRSSParser`, up to 12 stories per term, interleaved). These are labelled INTEREST in the prompt and get about a third of the digest. GDELT now retries up to four times. The cache variant has an `s2` prefix so older digests are regenerated.
+   - **Files**: `Services/NewsSourceService.swift`, `Services/DeepSeekNewsService.swift`, `NewsSummarySection.swift`, `PRIVACY_POLICY.md`
+
+---
+
 ## Completed (Phase 15f) — Expanded Map and Location History
 
 1. **Expanded Map**
