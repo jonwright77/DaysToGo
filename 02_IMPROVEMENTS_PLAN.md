@@ -1943,7 +1943,7 @@ Both high-priority Functionality items from Phase 15 were implemented together a
 
 ## Completed (Phase 16) — UI Review Improvements
 
-A December 2026 UI review proposed changes to how the app looks and behaves while keeping all functionality. Three rounds are done:
+A December 2026 UI review proposed changes to how the app looks and behaves while keeping all functionality. Four rounds are done:
 
 1. **Behaviour Polish**
    - **Status**: ✅ Completed (December 2026)
@@ -1957,8 +1957,13 @@ A December 2026 UI review proposed changes to how the app looks and behaves whil
    - **Status**: ✅ Completed (December 2026)
    - **Summary**: `ReminderTile` hero / regular / compact styles chosen by urgency, large rounded counts (`CountdownParts`), gradients, status badges instead of borders, History tiles backed by a photo from the day (`TilePhotoLoader`), and a matching widget gradient.
 
+4. **One Timeline**
+   - **Status**: ✅ Completed (December 2026)
+   - **Summary**: The Reminders/History segmented control is gone. The list is one scrolling timeline, oldest at the top: past reminders (by end date), a **Today** marker, then upcoming reminders (soonest first). It opens scrolled to Today; scrolling up shows the past, and a floating "Today" button brings you back. Month labels ("December 2026") start each month. A rail down the left shows a dot for each single-day reminder and a bar in the reminder's colour for each trip. Trips in progress sit just below Today in the current month. Tile styles are unchanged (hero / regular / compact for upcoming, photo tiles for past). On wide windows the detail opens on the next upcoming reminder, or the most recent past one if nothing is coming up.
+   - **Implementation Details**: `ReminderListViewModel.TimelineEntry` (`.month`, `.today`, `.past`, `.upcoming`) and `timeline` / `static timeline(past:upcoming:today:calendar:)`; `defaultReminder`, `hasReminders`; removed `selectedView` / `ReminderViewMode` / `displayedReminders`. `ReminderListView.timelineList` uses `ScrollViewReader` to open on Today and tracks whether the Today row is on screen; `TimelineRail` + `timelineRail(_:)` draw the rail behind each row.
+   - **Possible follow-ups**: Unit tests for `timeline(past:upcoming:today:)` once the test target builds again.
+
 **Remaining ideas from the review** (not started):
-- **One timeline**: replace the Reminders/History switch with a single scrolling timeline and a "Today" line; trips shown as spans
 - **Scrapbook past**: polaroid photo stack, news as a newspaper front page for the date, a handwritten-style agenda, an animated route on the map card
 - **Trip contact sheet**: photo thumbnails in the day strip; a trip summary across all days
 - **Folded glance view**: the front screen opens on the next countdown with today's "then" photo

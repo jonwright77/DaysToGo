@@ -13,16 +13,28 @@ import DaysToGoKit
 class ReminderListViewModel: ObservableObject {
     @Published var reminders: [Reminder] = []
     @Published var lastRefreshDate: Date = Date()
-    @Published var selectedView: ReminderViewMode = .reminders
     /// A reminder deleted from the list that can still be restored with Undo.
     @Published private(set) var pendingDeletion: Reminder?
     private var deletionTask: Task<Void, Never>?
     /// How long Undo is offered before the delete is made permanent.
     static let undoInterval: TimeInterval = 5
 
-    enum ReminderViewMode {
-        case reminders  // Future and today
-        case history    // Past
+    /// One row of the timeline: a month label, the Today marker, or a reminder.
+    enum TimelineEntry: Identifiable, Equatable {
+        case month(Date)
+        case today
+        case past(Reminder)
+        case upcoming(Reminder)
+
+        static let todayID = "timeline-today"
+
+        var id: String {
+            switch self {
+            case .month(let date): return "month-\(date.timeIntervalSince1970)"
+            case .today: return Self.todayID
+            case .past(let reminder), .upcoming(let reminder): return reminder.id.uuidString
+            }
+        }
     }
 
     private let reminderStore: any ReminderStoring
@@ -44,15 +56,46 @@ class ReminderListViewModel: ObservableObject {
         return reminders.filter { $0.id != pending.id }
     }
 
-    /// Returns the appropriate list based on selected view
-    var displayedReminders: [Reminder] {
-        switch selectedView {
-        case .reminders:
-            return futureReminders
-        case .history:
-            return pastReminders
-        }
+    /// The single timeline, oldest at the top: past reminders (by end date), the
+    /// Today marker, then upcoming ones (soonest first). A month label starts each
+    /// month. Trips in progress belong to the current month, just below Today.
+    var timeline: [TimelineEntry] {
+        Self.timeline(past: pastReminders.reversed(), upcoming: futureReminders, today: Date())
     }
+
+    static func timeline(past: [Reminder], upcoming: [Reminder], today: Date, calendar: Calendar = .current) -> [TimelineEntry] {
+        let todayStart = calendar.startOfDay(for: today)
+        func month(of date: Date) -> Date {
+            calendar.dateInterval(of: .month, for: date)?.start ?? calendar.startOfDay(for: date)
+        }
+
+        var entries: [TimelineEntry] = []
+        var currentMonth: Date?
+        func add(_ entry: TimelineEntry, in entryMonth: Date) {
+            if entryMonth != currentMonth {
+                entries.append(.month(entryMonth))
+                currentMonth = entryMonth
+            }
+            entries.append(entry)
+        }
+
+        for reminder in past {
+            add(.past(reminder), in: month(of: reminder.endDay))
+        }
+        add(.today, in: month(of: todayStart))
+        for reminder in upcoming {
+            add(.upcoming(reminder), in: month(of: max(reminder.startDay, todayStart)))
+        }
+        return entries
+    }
+
+    /// The reminder to show first when the list sits beside the detail: the next
+    /// upcoming one, or the most recent past one if nothing is coming up.
+    var defaultReminder: Reminder? {
+        futureReminders.first ?? pastReminders.first
+    }
+
+    var hasReminders: Bool { !visibleReminders.isEmpty }
 
     init(reminderStore: any ReminderStoring) {
         self.reminderStore = reminderStore
