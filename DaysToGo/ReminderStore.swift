@@ -42,14 +42,64 @@ class ReminderStore: ReminderStoring, ObservableObject {
     @Published var syncState: SyncState = .synced
     
     private let container = CKContainer.default()
-    private var database: CKDatabase { container.publicCloudDatabase }
+    /// Reminders live in the user's private iCloud database.
+    private var database: CKDatabase { container.privateCloudDatabase }
+    /// Earlier versions stored reminders in the public database; used only to remove those copies.
+    private var legacyPublicDatabase: CKDatabase { container.publicCloudDatabase }
     private let fileURL: URL
+    private let defaults = UserDefaults.standard
+
+    // MARK: Sync bookkeeping
+
+    private static let syncedIDsKey = "privateSyncedReminderIDs"
+    private static let pendingDeletionIDsKey = "privatePendingDeletionReminderIDs"
+    private static let legacyCleanupDoneKey = "legacyPublicRemindersRemoved"
+
+    /// Reminders known to be in iCloud. One of these missing from a fetch was
+    /// deleted on another device, so it is removed here instead of uploaded again.
+    private var syncedIDs: Set<UUID> {
+        get { Self.loadIDs(defaults, key: Self.syncedIDsKey) }
+        set { Self.saveIDs(newValue, defaults, key: Self.syncedIDsKey) }
+    }
+
+    /// Reminders deleted here whose iCloud delete hasn't succeeded yet (e.g. offline).
+    private var pendingDeletionIDs: Set<UUID> {
+        get { Self.loadIDs(defaults, key: Self.pendingDeletionIDsKey) }
+        set { Self.saveIDs(newValue, defaults, key: Self.pendingDeletionIDsKey) }
+    }
+
+    // MARK: Record helpers
+
+    /// Saves one record, overwriting the server copy, and throws if it failed.
+    private static func save(_ record: CKRecord, in database: CKDatabase) async throws {
+        let (results, _) = try await database.modifyRecords(saving: [record], deleting: [], savePolicy: .allKeys)
+        if case .failure(let error)? = results[record.recordID] { throw error }
+    }
+
+    /// Deletes one record. Succeeds if the record is already gone.
+    private static func delete(_ recordID: CKRecord.ID, in database: CKDatabase) async throws {
+        do {
+            let (_, results) = try await database.modifyRecords(saving: [], deleting: [recordID])
+            if case .failure(let error)? = results[recordID] { throw error }
+        } catch let error as CKError where error.code == .unknownItem {
+            return
+        }
+    }
+
+    private static func loadIDs(_ defaults: UserDefaults, key: String) -> Set<UUID> {
+        Set((defaults.stringArray(forKey: key) ?? []).compactMap(UUID.init(uuidString:)))
+    }
+
+    private static func saveIDs(_ ids: Set<UUID>, _ defaults: UserDefaults, key: String) {
+        defaults.set(ids.map(\.uuidString), forKey: key)
+    }
 
     nonisolated init() {
         guard let documentsDirectory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AppConstants.appGroupID) else {
             fatalError("Could not access shared app group container. Make sure the App Group is configured correctly.")
         }
         self.fileURL = documentsDirectory.appendingPathComponent(AppConstants.remindersFileName)
+        Self.backUpBeforePrivateSync(fileURL)
 
         Task { @MainActor in
             self.loadRemindersFromFile()
@@ -58,6 +108,20 @@ class ReminderStore: ReminderStoring, ObservableObject {
 
             await self.fetchReminders()
             await self.subscribeToChanges()
+        }
+    }
+
+    /// Keeps a copy of the reminders file from before the move to the private
+    /// database (once), in the app's Documents folder.
+    nonisolated private static func backUpBeforePrivateSync(_ fileURL: URL) {
+        let fileManager = FileManager.default
+        guard let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let backup = documents.appendingPathComponent("reminders-before-private-sync.json")
+        guard fileManager.fileExists(atPath: fileURL.path), !fileManager.fileExists(atPath: backup.path) else { return }
+        do {
+            try fileManager.copyItem(at: fileURL, to: backup)
+        } catch {
+            AppLogger.cloudKit.error("Couldn't back up reminders: \(error.localizedDescription)")
         }
     }
 
@@ -90,13 +154,30 @@ class ReminderStore: ReminderStoring, ObservableObject {
         syncState = .syncing
         let query = CKQuery(recordType: Reminder.recordType, predicate: NSPredicate(value: true))
         do {
-            let result = try await database.records(matching: query)
-            let records = result.matchResults.compactMap { try? $0.1.get() }
+            // Finish deletes made while offline first, so the fetch doesn't see them.
+            await retryPendingDeletions()
+
+            // Read every page of results, not just the first.
+            var records: [CKRecord] = []
+            do {
+                var page = try await database.records(matching: query)
+                records += page.matchResults.compactMap { try? $0.1.get() }
+                while let cursor = page.queryCursor {
+                    page = try await database.records(continuingMatchFrom: cursor)
+                    records += page.matchResults.compactMap { try? $0.1.get() }
+                }
+            } catch let error as CKError where error.code == .unknownItem {
+                // The record type doesn't exist yet: nothing has been saved to this
+                // database, so upload what's on the device.
+                AppLogger.cloudKit.info("No reminders in iCloud yet")
+            }
             let cloudReminders = records.compactMap(Reminder.init)
 
             mergeReminders(cloudReminders: cloudReminders)
             handleRecurringReminders()
+            rescheduleNotifications()
             syncState = .synced
+            await removeLegacyPublicCopies(confirmedInPrivate: Set(cloudReminders.map(\.id)))
         } catch let error as CKError {
             if error.code == .networkUnavailable || error.code == .networkFailure {
                 syncState = .offline
@@ -114,69 +195,120 @@ class ReminderStore: ReminderStoring, ObservableObject {
     /// Merges cloud reminders with local reminders using conflict resolution.
     /// - Parameter cloudReminders: Reminders fetched from CloudKit.
     private func mergeReminders(cloudReminders: [Reminder]) {
-        var mergedReminders: [UUID: Reminder] = [:]
+        let pending = pendingDeletionIDs
+        let cloudByID = Dictionary(cloudReminders.filter { !pending.contains($0.id) }.map { ($0.id, $0) },
+                                   uniquingKeysWith: { first, _ in first })
+        let previouslySynced = syncedIDs
+        var merged: [UUID: Reminder] = cloudByID
+        var toUpload: [Reminder] = []
 
-        // Add all local reminders to the merge dictionary
-        for localReminder in reminders {
-            mergedReminders[localReminder.id] = localReminder
-        }
-
-        // Process cloud reminders
-        for cloudReminder in cloudReminders {
-            if let localReminder = mergedReminders[cloudReminder.id] {
-                // Conflict: both local and cloud have this reminder
-                // Choose the one with the latest modification date
-                if cloudReminder.modifiedAt > localReminder.modifiedAt {
-                    mergedReminders[cloudReminder.id] = cloudReminder
-                    AppLogger.cloudKit.info("Resolved conflict for reminder \(cloudReminder.id): using cloud version")
-                } else {
-                    // Keep local version, but sync it to cloud
-                    Task {
-                        do {
-                            _ = try await database.save(localReminder.record)
-                            AppLogger.cloudKit.info("Synced local reminder \(localReminder.id) to cloud")
-                        } catch {
-                            AppLogger.cloudKit.error("Failed to sync local reminder: \(error.localizedDescription)")
-                        }
-                    }
+        for local in reminders {
+            if let cloud = cloudByID[local.id] {
+                // Both have it: keep the most recently modified version.
+                if local.modifiedAt > cloud.modifiedAt {
+                    merged[local.id] = local
+                    toUpload.append(local)
                 }
+            } else if previouslySynced.contains(local.id) {
+                // It was in iCloud before and isn't now: deleted on another device.
+                AppLogger.cloudKit.info("Reminder \(local.id) was deleted elsewhere; removing it here")
+                NotificationService.cancel(for: local)
             } else {
-                // New reminder from cloud
-                mergedReminders[cloudReminder.id] = cloudReminder
-                AppLogger.cloudKit.info("Added new reminder from cloud: \(cloudReminder.id)")
+                // Never uploaded (created offline, or from before private sync).
+                merged[local.id] = local
+                toUpload.append(local)
             }
         }
 
-        // Upload any local-only reminders to CloudKit
-        let cloudIDs = Set(cloudReminders.map { $0.id })
-        let localOnlyReminders = reminders.filter { !cloudIDs.contains($0.id) }
-
-        for localReminder in localOnlyReminders {
-            Task {
-                do {
-                    _ = try await database.save(localReminder.record)
-                    AppLogger.cloudKit.info("Uploaded local-only reminder \(localReminder.id) to cloud")
-                } catch {
-                    AppLogger.cloudKit.error("Failed to upload local reminder: \(error.localizedDescription)")
-                }
-            }
-        }
-
-        // Update reminders array with merged data
-        self.reminders = Array(mergedReminders.values).sorted { $0.date < $1.date }
-        AppLogger.cloudKit.info("Merge complete: \(self.reminders.count) total reminders")
+        syncedIDs = Set(cloudByID.keys)
+        reminders = merged.values.sorted { $0.date < $1.date }
+        for reminder in toUpload { upload(reminder) }
+        AppLogger.cloudKit.info("Merge complete: \(self.reminders.count) total reminders, \(toUpload.count) to upload")
     }
-    
+
+    /// Saves a reminder to iCloud, overwriting the server copy (the app resolves
+    /// conflicts itself by modification date before saving).
+    private func upload(_ reminder: Reminder) {
+        Task {
+            do {
+                try await Self.save(reminder.record, in: database)
+                var ids = syncedIDs
+                ids.insert(reminder.id)
+                syncedIDs = ids
+            } catch {
+                AppLogger.cloudKit.error("Failed to save reminder \(reminder.id) to iCloud: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Deletes reminders from iCloud that were deleted here while offline.
+    private func retryPendingDeletions() async {
+        for id in pendingDeletionIDs {
+            await deleteFromCloud(id: id)
+        }
+    }
+
+    private func deleteFromCloud(id: UUID) async {
+        let recordID = CKRecord.ID(recordName: id.uuidString, zoneID: .default)
+        do {
+            try await Self.delete(recordID, in: database)
+            markDeleted(id)
+        } catch {
+            AppLogger.cloudKit.error("Error deleting reminder from iCloud (will retry): \(error.localizedDescription)")
+        }
+    }
+
+    private func markDeleted(_ id: UUID) {
+        var pending = pendingDeletionIDs
+        pending.remove(id)
+        pendingDeletionIDs = pending
+        var synced = syncedIDs
+        synced.remove(id)
+        syncedIDs = synced
+    }
+
+    /// Earlier versions saved reminders to the public database, where other users
+    /// could read them. Once a reminder is confirmed in the private database, its
+    /// public copy is deleted. Runs until every local reminder has been handled.
+    private func removeLegacyPublicCopies(confirmedInPrivate: Set<UUID>) async {
+        guard !defaults.bool(forKey: Self.legacyCleanupDoneKey) else { return }
+        let local = Set(reminders.map(\.id))
+        let ready = local.intersection(confirmedInPrivate)
+        let recordIDs = ready.map { CKRecord.ID(recordName: $0.uuidString, zoneID: .default) }
+        guard !recordIDs.isEmpty else {
+            if local.isEmpty { defaults.set(true, forKey: Self.legacyCleanupDoneKey) }
+            return
+        }
+
+        var removed = 0
+        var failed = false
+        for id in recordIDs {
+            do {
+                try await Self.delete(id, in: legacyPublicDatabase)
+                removed += 1
+            } catch {
+                failed = true
+                AppLogger.cloudKit.error("Couldn't remove public copy \(id.recordName): \(error.localizedDescription)")
+            }
+        }
+        AppLogger.cloudKit.info("Checked \(removed) reminders for public copies")
+        if !failed && ready == local {
+            defaults.set(true, forKey: Self.legacyCleanupDoneKey)
+        }
+    }
+
+    /// Makes this device's pending notifications match the reminders, including
+    /// ones that arrived from or changed on another device.
+    private func rescheduleNotifications() {
+        for reminder in reminders {
+            NotificationService.schedule(for: reminder)
+        }
+    }
+
     func addReminder(_ reminder: Reminder) {
         reminders.append(reminder)
         NotificationService.schedule(for: reminder)
-        Task {
-            do {
-                _ = try await database.save(reminder.record)
-            } catch {
-                AppLogger.cloudKit.error("Error saving reminder to CloudKit: \(error.localizedDescription)")
-            }
-        }
+        upload(reminder)
     }
 
     func updateReminder(_ reminder: Reminder) {
@@ -186,31 +318,22 @@ class ReminderStore: ReminderStoring, ObservableObject {
         updatedReminder.modifiedAt = Date()
         reminders[index] = updatedReminder
 
-        NotificationService.cancel(for: reminder)
         NotificationService.schedule(for: updatedReminder)
-
-        Task {
-            do {
-                _ = try await database.save(updatedReminder.record)
-            } catch {
-                AppLogger.cloudKit.error("Error updating reminder in CloudKit: \(error.localizedDescription)")
-            }
-        }
+        upload(updatedReminder)
     }
 
     func deleteReminder(withId id: UUID) {
         guard let reminder = reminders.first(where: { $0.id == id }) else { return }
         NotificationService.cancel(for: reminder)
         reminders.removeAll { $0.id == id }
-        // Reminders loaded from disk have no recordID; it is derived from the reminder's id.
-        let recordID = reminder.recordID ?? reminder.record.recordID
+        // Remember the delete until iCloud confirms it, so a fetch made while
+        // offline doesn't bring the reminder back.
+        var pending = pendingDeletionIDs
+        pending.insert(id)
+        pendingDeletionIDs = pending
 
         Task {
-            do {
-                _ = try await database.deleteRecord(withID: recordID)
-            } catch {
-                AppLogger.cloudKit.error("Error deleting reminder from CloudKit: \(error.localizedDescription)")
-            }
+            await deleteFromCloud(id: id)
         }
     }
 

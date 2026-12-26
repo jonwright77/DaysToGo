@@ -33,19 +33,24 @@ struct NotificationService {
     /// Schedules all pending notifications for a reminder.
     /// Cancels any existing notifications first to avoid duplicates.
     static func schedule(for reminder: Reminder) {
-        guard reminder.notificationsEnabled else { return }
+        // Always clear old ones first, so turning notifications off (here or on
+        // another device) removes them.
         cancel(for: reminder)
+        guard reminder.notificationsEnabled else { return }
 
         let center = UNUserNotificationCenter.current()
+        let calendar = Calendar.current
         let leadTimes = reminder.notifyDaysBefore.isEmpty ? [0] : reminder.notifyDaysBefore
 
         for daysBefore in leadTimes {
-            guard let triggerDate = Calendar.current.date(byAdding: .day, value: -daysBefore, to: reminder.date),
-                  triggerDate >= Date() else { continue }
+            guard let triggerDay = calendar.date(byAdding: .day, value: -daysBefore, to: reminder.date) else { continue }
 
-            var components = Calendar.current.dateComponents([.year, .month, .day], from: triggerDate)
+            var components = calendar.dateComponents([.year, .month, .day], from: triggerDay)
             components.hour = 9
             components.minute = 0
+            // Compare the actual 9am delivery time, so a "day of" reminder saved
+            // that morning still notifies.
+            guard let fireDate = calendar.date(from: components), fireDate > Date() else { continue }
 
             let content = UNMutableNotificationContent()
             if daysBefore == 0 {

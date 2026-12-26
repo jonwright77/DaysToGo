@@ -13,6 +13,8 @@ struct ReminderListView: View {
     @State private var didAnimate = false
     /// Whether the Today marker is on screen; when it isn't, a "Today" button appears.
     @State private var todayIsVisible = true
+    /// The list opens on Today once; coming back from a reminder keeps your place.
+    @State private var didScrollToToday = false
 
     /// Reminder shown on the second screen when the app spans both displays.
     @State private var selectedReminderID: Reminder.ID?
@@ -197,6 +199,8 @@ struct ReminderListView: View {
                 await viewModel.refresh()
             }
             .onAppear {
+                guard !didScrollToToday else { return }
+                didScrollToToday = true
                 DispatchQueue.main.async {
                     proxy.scrollTo(ReminderListViewModel.TimelineEntry.todayID, anchor: .top)
                 }

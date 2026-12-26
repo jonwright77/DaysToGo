@@ -16,7 +16,11 @@ struct IntentProvider: AppIntentTimelineProvider {
     func timeline(for configuration: SelectReminderIntent, in context: Context) async -> Timeline<SimpleEntry> {
         let reminder = fetchReminder(for: configuration)
         let entry = SimpleEntry(date: Date(), reminder: reminder)
-        return Timeline(entries: [entry], policy: .atEnd)
+        // Refresh just after midnight so the day count changes with the date.
+        let calendar = Calendar.current
+        let nextMidnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date()))
+            .map { $0.addingTimeInterval(60) } ?? Date().addingTimeInterval(3600)
+        return Timeline(entries: [entry], policy: .after(nextMidnight))
     }
 
     private func fetchReminder(for configuration: SelectReminderIntent) -> Reminder? {

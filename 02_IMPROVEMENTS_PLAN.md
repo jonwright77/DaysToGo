@@ -1909,6 +1909,18 @@ Both high-priority Functionality items from Phase 15 were implemented together a
 
 ---
 
+## Completed (December 2026) — Review Fixes
+
+1. **Private iCloud database** — `ReminderStore` used `publicCloudDatabase` with an unfiltered query, so every user would download every other user's reminders. Now `privateCloudDatabase`; local reminders upload on first launch, and public copies are removed once confirmed in the private database (`legacyPublicRemindersRemoved`). One-time backup of the reminders file to Documents. **Release note**: deploy the CloudKit schema to Production (record type `Reminder`, queryable `recordName`) for the private database.
+2. **Deletes coming back** — merge now tracks synced IDs and pending deletes (see `01_CURRENT_STATE.md`).
+3. **Edits not syncing** — saves use `modifyRecords(savePolicy: .allKeys)` and check per-record results.
+4. **Timeline jumps back to Today** after popping a detail — scrolls to Today only once.
+5. **Widget stale after midnight** — timeline policy `.after(next midnight + 1 min)`.
+6. **Notifications** — compare the 9am fire time (not midnight); reschedule all after each sync; cancel before checking `notificationsEnabled`.
+   - **Not done**: CloudKit silent pushes are still not handled (`application(_:didReceiveRemoteNotification:fetchCompletionHandler:)` is missing, and tapping a local notification posts `.cloudKitNotification`), so changes from other devices arrive on launch or pull-to-refresh. Two devices rolling over the same annual reminder before syncing can still create duplicates.
+
+---
+
 ## Completed (Phase 15e follow-up) — News Interests Searched Directly
 
 1. **Find Stories for the User's Interests**
